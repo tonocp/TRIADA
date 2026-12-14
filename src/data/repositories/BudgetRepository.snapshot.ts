@@ -1,3 +1,5 @@
+import { incomePeriod, isBudgetSplit, isValidOneOffIncomeFields } from '@/domain/entities';
+
 export const BUDGET_EXPORT_FORMAT = 'triada-db-export';
 export const BUDGET_EXPORT_SCHEMA_VERSION = 1;
 
@@ -10,6 +12,7 @@ export interface BudgetDatabaseSnapshotData {
   budget_expenses: SnapshotRow[];
   recurring_expense_rules: SnapshotRow[];
   expense_categories: SnapshotRow[];
+  one_off_incomes?: SnapshotRow[];
 }
 
 export interface BudgetDatabaseSnapshot {
@@ -93,4 +96,32 @@ export function assertValidBudgetDatabaseSnapshot(
   assertArrayRows(data.budget_expenses, 'data.budget_expenses');
   assertArrayRows(data.recurring_expense_rules, 'data.recurring_expense_rules');
   assertArrayRows(data.expense_categories, 'data.expense_categories');
+  if (data.one_off_incomes !== undefined) {
+    assertArrayRows(data.one_off_incomes, 'data.one_off_incomes');
+    const months = new Map(
+      data.budget_months.map((row) => {
+        const month = row as Record<string, unknown>;
+        return [month.id, month];
+      }),
+    );
+    const ids = new Set<string>();
+    for (const row of data.one_off_incomes) {
+      const income = row as Record<string, unknown>;
+      const month = months.get(income.budgetMonthId);
+      const fields = { date: income.date, amount: income.amount, description: income.description };
+      const period = isValidOneOffIncomeFields(fields) && incomePeriod(fields.date);
+      if (
+        typeof income.id !== 'string' ||
+        !income.id ||
+        ids.has(income.id) ||
+        !period ||
+        month?.year !== period.year ||
+        month.month !== period.month ||
+        !isBudgetSplit(income.split)
+      ) {
+        throw new Error('Invalid snapshot: invalid one-off income');
+      }
+      ids.add(income.id);
+    }
+  }
 }

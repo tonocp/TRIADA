@@ -18,8 +18,8 @@
 
     <div class="budget-summary" v-if="budgetMonth && budgetYear">
       <BudgetHero
-        :label="t('dashboard.monthlyIncome')"
-        :income="budgetMonth.monthlyIncome"
+        :label="t(extraIncome ? 'oneOffIncome.monthlyTotal' : 'dashboard.monthlyIncome')"
+        :income="totalIncome"
         :buckets="allocations"
         :ring-caption="t('dashboard.registered')"
         :ring-value="formatCurrencyValue(totalSpent)"
@@ -38,6 +38,12 @@
           />
         </template>
       </BudgetHero>
+      <OneOffIncomePanel
+        ref="incomePanel"
+        :month="budgetMonth"
+        :budget-year="budgetYear"
+        @changed="refreshMonthData"
+      />
     </div>
 
     <div v-if="budgetMonth" class="groups-section">
@@ -63,6 +69,7 @@
       :categories-by-group="categoriesByGroup"
       :category-label="categoryLabel"
       :month-label="sheetMonthLabel"
+      :busy="savingExpense"
       @submit="handleExpenseSubmit"
       @manage-categories="openManageCategories"
     />
@@ -372,6 +379,7 @@ import {
   GROUP_ORDER,
   allocateBudget,
   compareGroups,
+  totalOneOffIncome,
   type BudgetAllocation,
   type BudgetMonth,
   type BudgetYear,
@@ -392,10 +400,11 @@ import DatePicker from 'primevue/datepicker';
 import Dialog from 'primevue/dialog';
 import RadioButton from 'primevue/radiobutton';
 import { useToast } from 'primevue/usetoast';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import ExpenseSheet, { type ExpenseSheetSubmit } from '../components/ExpenseSheet.vue';
+import OneOffIncomePanel from '../components/OneOffIncomePanel.vue';
 import { categoryLabeller } from '../utils/categoryLabel';
 
 const route = useRoute();
@@ -407,6 +416,7 @@ const resolveCategoryLabel = categoryLabeller(t, te);
 
 const budgetYear = ref<BudgetYear | null>(null);
 const budgetMonth = ref<BudgetMonth | null>(null);
+const incomePanel = useTemplateRef('incomePanel');
 const activeYear = ref(new Date().getFullYear());
 const activeMonth = ref(new Date().getMonth() + 1);
 const selectedPeriod = ref<Date>(new Date(activeYear.value, activeMonth.value - 1, 1));
@@ -415,6 +425,7 @@ let isRebuildingYear = false;
 
 const swipeEl = ref<HTMLElement | null>(null);
 const showExpenseSheet = ref(false);
+const savingExpense = ref(false);
 const sheetMode = ref<'add' | 'edit'>('add');
 const editingExpense = ref<Expense | null>(null);
 const showExpenseHistory = ref(false);
@@ -464,11 +475,13 @@ const allocations = computed<BudgetAllocation[]>(() => {
 const totalSpent = computed(() =>
   allocations.value.reduce((total, allocation) => total + allocation.spent, 0),
 );
+const extraIncome = computed(() => totalOneOffIncome(budgetMonth.value?.oneOffIncomes));
+const totalIncome = computed(() => (budgetMonth.value?.monthlyIncome ?? 0) + extraIncome.value);
 
 const ringSub = computed(() =>
   budgetMonth.value
     ? t('dashboard.ringSpentOf', {
-        total: formatCurrencyValue(budgetMonth.value.monthlyIncome),
+        total: formatCurrencyValue(totalIncome.value),
       })
     : '',
 );
@@ -824,11 +837,17 @@ function onPeriodChange(value: unknown): void {
 }
 
 async function handleExpenseSubmit(payload: ExpenseSheetSubmit): Promise<void> {
-  if (sheetMode.value === 'edit') {
-    await saveExpenseEdit(payload);
-    return;
+  if (savingExpense.value) return;
+  savingExpense.value = true;
+  try {
+    if (sheetMode.value === 'edit') {
+      await saveExpenseEdit(payload);
+    } else {
+      await addExpense(payload);
+    }
+  } finally {
+    savingExpense.value = false;
   }
-  await addExpense(payload);
 }
 
 async function addExpense(payload: ExpenseSheetSubmit): Promise<void> {
@@ -1237,12 +1256,19 @@ useSwipe(swipeEl, {
   },
 });
 
-function consumeAddExpenseIntent(): void {
-  if (route.query.action !== 'add' || !budgetMonth.value) {
+async function consumeAddIntent(): Promise<void> {
+  const action = route.query.action;
+  if ((action !== 'add' && action !== 'add-income') || !budgetMonth.value) {
     return;
   }
 
-  openAddExpense();
+  if (action === 'add-income') {
+    await nextTick();
+    if (route.query.action !== action || !incomePanel.value) return;
+    incomePanel.value.openEditor();
+  } else {
+    openAddExpense();
+  }
 
   const { action: _action, ...rest } = route.query;
   void router.replace({ query: rest });
@@ -1254,16 +1280,16 @@ watch(
     const { year, month } = resolveInitialPeriod(activeYear.value);
     if (year !== activeYear.value || month !== activeMonth.value) {
       setActivePeriod(year, month);
-      void refreshMonthData().then(consumeAddExpenseIntent);
+      void refreshMonthData().then(consumeAddIntent);
     } else {
-      consumeAddExpenseIntent();
+      void consumeAddIntent();
     }
   },
 );
 
 onMounted(async () => {
   await loadData();
-  consumeAddExpenseIntent();
+  await consumeAddIntent();
 });
 </script>
 

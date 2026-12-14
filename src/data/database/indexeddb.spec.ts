@@ -15,6 +15,7 @@ function setupIndexedDbMock(options?: {
     | 'budget_months'
     | 'budget_allocations'
     | 'budget_expenses'
+    | 'one_off_incomes'
     | 'recurring_expense_rules'
     | 'expense_categories'
   >;
@@ -116,13 +117,17 @@ describe('data/database indexeddb', () => {
 
     await indexedDbModule.initDatabase();
 
-    expect(indexedDbMock.open).toHaveBeenCalledWith('triada-web', 5);
+    expect(indexedDbMock.open).toHaveBeenCalledWith('triada-web', 6);
     expect(indexedDbModule.isDatabaseReady()).toBe(true);
 
     expect(indexedDbModule.indexedDbStores.budgetYears).toBe('budget_years');
     expect(indexedDbModule.indexedDbStores.budgetMonths).toBe('budget_months');
     expect(indexedDbModule.indexedDbStores.budgetAllocations).toBe('budget_allocations');
     expect(indexedDbModule.indexedDbStores.budgetExpenses).toBe('budget_expenses');
+    expect(indexedDbMock.storeCreateIndexMap.one_off_incomes).toHaveBeenCalledWith(
+      'by_budget_month',
+      'budgetMonthId',
+    );
     expect(indexedDbModule.indexedDbStores.recurringExpenseRules).toBe('recurring_expense_rules');
     expect(indexedDbModule.indexedDbStores.expenseCategories).toBe('expense_categories');
 
@@ -205,6 +210,7 @@ describe('data/database indexeddb', () => {
         'budget_months',
         'budget_allocations',
         'budget_expenses',
+        'one_off_incomes',
         'recurring_expense_rules',
         'expense_categories',
       ],
@@ -212,6 +218,7 @@ describe('data/database indexeddb', () => {
         budget_months: ['by_budget_year_month'],
         budget_allocations: ['by_budget_month'],
         budget_expenses: ['by_budget_month_group', 'by_recurring_rule_id'],
+        one_off_incomes: ['by_budget_month'],
         expense_categories: ['by_group'],
       },
     });

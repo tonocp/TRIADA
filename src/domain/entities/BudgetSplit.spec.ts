@@ -3,6 +3,7 @@ import {
   DEFAULT_GROUP_SPLIT,
   allocateBudget,
   groupShares,
+  isBudgetSplit,
   isValidBudgetSplit,
   parseBudgetSplit,
 } from './BudgetSplit';
@@ -15,6 +16,15 @@ describe('domain/entities - BudgetSplit', () => {
 
     it('should be a valid split', () => {
       expect(isValidBudgetSplit(DEFAULT_GROUP_SPLIT)).toBe(true);
+    });
+  });
+
+  describe('isBudgetSplit', () => {
+    it('should accept only objects holding a valid split', () => {
+      expect(isBudgetSplit({ needs: 0, wants: 0, savings: 100 })).toBe(true);
+      expect(isBudgetSplit(null)).toBe(false);
+      expect(isBudgetSplit('50/30/20')).toBe(false);
+      expect(isBudgetSplit({ needs: 50, wants: 0, savings: 0 })).toBe(false);
     });
   });
 

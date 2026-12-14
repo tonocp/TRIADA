@@ -14,6 +14,8 @@ import type {
   DeleteExpenseInput,
   Expense,
   GroupType,
+  OneOffIncome,
+  SaveOneOffIncomeInput,
   UpdateBudgetSplitInput,
   UpdateCategoryNameInput,
   UpdateExpenseInput,
@@ -28,6 +30,8 @@ export interface BudgetRepository {
   getBudgetYearByYear(year: number): Promise<BudgetYear | null>;
   createBudgetMonth(input: CreateBudgetMonthInput): Promise<BudgetMonth>;
   getBudgetMonth(budgetYearId: string, month: number): Promise<BudgetMonth | null>;
+  saveOneOffIncome(input: SaveOneOffIncomeInput): Promise<OneOffIncome>;
+  deleteOneOffIncome(id: string): Promise<void>;
   createBudgetAllocation(input: CreateBudgetAllocationInput): Promise<BudgetAllocation>;
   addExpenseToAllocation(input: AddExpenseToAllocationInput): Promise<BudgetAllocation>;
   addExpense(input: CreateExpenseInput): Promise<Expense>;

@@ -1,4 +1,9 @@
-import { GROUP_ORDER, type BudgetMonth, type GroupType } from '@/domain/entities';
+import {
+  GROUP_ORDER,
+  totalOneOffIncome,
+  type BudgetMonth,
+  type GroupType,
+} from '@/domain/entities';
 
 export interface MonthBucketSummary {
   allocated: number;
@@ -12,12 +17,17 @@ export interface YearMonthSummary {
   year: number;
   hasBudget: boolean;
   monthlyIncome: number;
+  oneOffIncome: number;
+  totalIncome: number;
   buckets: Record<GroupType, MonthBucketSummary>;
 }
 
 export interface YearSummary {
   months: YearMonthSummary[];
   totalsByGroup: BucketTotals[];
+  plannedIncome: number;
+  oneOffIncome: number;
+  totalIncome: number;
 }
 
 function createEmptyMonthBuckets(): Record<GroupType, MonthBucketSummary> {
@@ -50,6 +60,8 @@ export function buildYearSummary(months: Array<BudgetMonth | null>, year: number
   };
 
   const monthSummaries: YearMonthSummary[] = [];
+  let plannedIncome = 0;
+  let annualOneOffIncome = 0;
 
   for (let month = 1; month <= 12; month++) {
     const budgetMonth = monthByNumber.get(month);
@@ -60,6 +72,8 @@ export function buildYearSummary(months: Array<BudgetMonth | null>, year: number
         year,
         hasBudget: false,
         monthlyIncome: 0,
+        oneOffIncome: 0,
+        totalIncome: 0,
         buckets: createEmptyMonthBuckets(),
       });
       continue;
@@ -80,11 +94,16 @@ export function buildYearSummary(months: Array<BudgetMonth | null>, year: number
       groupTotals.spent += allocation.spent;
     }
 
+    const oneOffIncome = totalOneOffIncome(budgetMonth.oneOffIncomes);
+    plannedIncome += budgetMonth.monthlyIncome;
+    annualOneOffIncome += oneOffIncome;
     monthSummaries.push({
       month,
       year,
       hasBudget: true,
       monthlyIncome: budgetMonth.monthlyIncome,
+      oneOffIncome,
+      totalIncome: budgetMonth.monthlyIncome + oneOffIncome,
       buckets: bucketSummaries,
     });
   }
@@ -92,5 +111,14 @@ export function buildYearSummary(months: Array<BudgetMonth | null>, year: number
   return {
     months: monthSummaries,
     totalsByGroup: GROUP_ORDER.map((group) => totals[group]),
+    plannedIncome,
+    oneOffIncome: annualOneOffIncome,
+    totalIncome: plannedIncome + annualOneOffIncome,
   };
+}
+
+export function annualSpendingProgress(summary: YearSummary): number {
+  if (summary.totalIncome === 0) return 0;
+  const spent = summary.totalsByGroup.reduce((total, bucket) => total + bucket.spent, 0);
+  return Math.round((spent / summary.totalIncome) * 100);
 }
