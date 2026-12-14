@@ -6,3 +6,4 @@ export * from './Category';
 export * from './Expense';
 export * from './Group';
 export * from './GroupBalance';
+export * from './OneOffIncome';

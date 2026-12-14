@@ -19,6 +19,8 @@ import type {
   CreateExpenseInput,
   DeleteExpenseInput,
   Expense,
+  OneOffIncome,
+  SaveOneOffIncomeInput,
   UpdateBudgetSplitInput,
   UpdateExpenseInput,
   UpdateMonthlyIncomeFromMonthInput,
@@ -30,8 +32,12 @@ import {
   GROUP_ORDER,
   allocateBudget,
   compareGroups,
+  incomePeriod,
+  isBudgetSplit,
   isDefaultCategoryId,
   isValidCategoryForGroup,
+  isValidOneOffIncomeFields,
+  oneOffIncomeShares,
   parseBudgetSplit,
   type GroupType,
 } from '@/domain/entities';
@@ -281,6 +287,19 @@ async function readAllocationRowsByMonth(budgetMonthId: string): Promise<BudgetA
   return rows;
 }
 
+async function readOneOffIncomesByMonth(budgetMonthId: string): Promise<OneOffIncome[]> {
+  const db = await getIndexedDb();
+  const tx = db.transaction(indexedDbStores.oneOffIncomes, 'readonly');
+  const index = tx
+    .objectStore(indexedDbStores.oneOffIncomes)
+    .index(indexedDbIndexes.incomesByMonth);
+  const rows = (await requestToPromise(
+    index.getAll(IDBKeyRange.only(budgetMonthId)),
+  )) as OneOffIncome[];
+  await transactionDone(tx);
+  return rows;
+}
+
 async function writeAllocations(
   months: { id: string; monthly_income: number }[],
   split: BudgetSplit,
@@ -479,6 +498,16 @@ async function readAllRecurringExpenseRules(): Promise<RecurringExpenseRuleRow[]
   return rows;
 }
 
+async function readAllOneOffIncomes(): Promise<OneOffIncome[]> {
+  const db = await getIndexedDb();
+  const tx = db.transaction(indexedDbStores.oneOffIncomes, 'readonly');
+  const rows = (await requestToPromise(
+    tx.objectStore(indexedDbStores.oneOffIncomes).getAll(),
+  )) as OneOffIncome[];
+  await transactionDone(tx);
+  return rows;
+}
+
 async function replaceAllData(snapshotData: BudgetDatabaseSnapshotData): Promise<void> {
   const db = await getIndexedDb();
   const stores = [
@@ -486,6 +515,7 @@ async function replaceAllData(snapshotData: BudgetDatabaseSnapshotData): Promise
     indexedDbStores.budgetMonths,
     indexedDbStores.budgetAllocations,
     indexedDbStores.budgetExpenses,
+    indexedDbStores.oneOffIncomes,
     indexedDbStores.recurringExpenseRules,
     indexedDbStores.expenseCategories,
   ];
@@ -495,6 +525,7 @@ async function replaceAllData(snapshotData: BudgetDatabaseSnapshotData): Promise
   const budgetMonthsStore = tx.objectStore(indexedDbStores.budgetMonths);
   const budgetAllocationsStore = tx.objectStore(indexedDbStores.budgetAllocations);
   const budgetExpensesStore = tx.objectStore(indexedDbStores.budgetExpenses);
+  const incomesStore = tx.objectStore(indexedDbStores.oneOffIncomes);
   const recurringRulesStore = tx.objectStore(indexedDbStores.recurringExpenseRules);
   const categoriesStore = tx.objectStore(indexedDbStores.expenseCategories);
 
@@ -502,6 +533,7 @@ async function replaceAllData(snapshotData: BudgetDatabaseSnapshotData): Promise
   budgetMonthsStore.clear();
   budgetAllocationsStore.clear();
   budgetExpensesStore.clear();
+  incomesStore.clear();
   recurringRulesStore.clear();
   categoriesStore.clear();
 
@@ -519,6 +551,9 @@ async function replaceAllData(snapshotData: BudgetDatabaseSnapshotData): Promise
 
   for (const row of snapshotData.budget_expenses) {
     budgetExpensesStore.put(row);
+  }
+  for (const row of snapshotData.one_off_incomes ?? []) {
+    incomesStore.put(row);
   }
 
   for (const row of snapshotData.recurring_expense_rules) {
@@ -662,7 +697,11 @@ export const indexedDbBudgetRepository: BudgetRepository = {
       return null;
     }
 
-    const allocations = await indexedDbBudgetRepository.getAllocationsByMonth(row.id);
+    const [allocations, incomes] = await Promise.all([
+      indexedDbBudgetRepository.getAllocationsByMonth(row.id),
+      readOneOffIncomesByMonth(row.id),
+    ]);
+    const extras = oneOffIncomeShares(incomes);
 
     return {
       id: row.id,
@@ -670,10 +709,60 @@ export const indexedDbBudgetRepository: BudgetRepository = {
       month: row.month,
       year: row.year,
       monthlyIncome: row.monthly_income ?? 0,
-      allocations,
+      oneOffIncomes: incomes.sort((left, right) => right.date.localeCompare(left.date)),
+      allocations: allocations.map((allocation) => ({
+        ...allocation,
+        allocated: allocation.allocated + extras[allocation.group],
+      })),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
+  },
+
+  async saveOneOffIncome(input: SaveOneOffIncomeInput): Promise<OneOffIncome> {
+    const description = input.description.trim();
+    if (
+      !isValidOneOffIncomeFields(input) ||
+      (input.split !== undefined && !isBudgetSplit(input.split))
+    ) {
+      throw new Error('Invalid one-off income');
+    }
+    const period = incomePeriod(input.date);
+    const year = await indexedDbBudgetRepository.getBudgetYearByYear(period.year);
+    const month = year && (await findBudgetMonthRow(year.id, period.month));
+    if (!year || !month) throw new Error('No budget for one-off income date');
+
+    const db = await getIndexedDb();
+    const tx = db.transaction(indexedDbStores.oneOffIncomes, 'readwrite');
+    const store = tx.objectStore(indexedDbStores.oneOffIncomes);
+    const done = transactionDone(tx);
+    const existing =
+      input.id === undefined
+        ? undefined
+        : ((await requestToPromise(store.get(input.id))) as OneOffIncome | undefined);
+    if (input.id !== undefined && !existing) {
+      await done;
+      throw new Error('One-off income not found');
+    }
+    const split = input.split ?? existing?.split ?? year.split;
+    const income: OneOffIncome = {
+      id: existing?.id ?? generateUUID(),
+      budgetMonthId: month.id,
+      date: input.date,
+      amount: input.amount,
+      description,
+      split: parseBudgetSplit(split),
+    };
+    store.put(income);
+    await done;
+    return income;
+  },
+
+  async deleteOneOffIncome(id: string): Promise<void> {
+    const db = await getIndexedDb();
+    const tx = db.transaction(indexedDbStores.oneOffIncomes, 'readwrite');
+    tx.objectStore(indexedDbStores.oneOffIncomes).delete(id);
+    await transactionDone(tx);
   },
 
   async createBudgetAllocation(input: CreateBudgetAllocationInput): Promise<BudgetAllocation> {
@@ -1379,15 +1468,23 @@ export const indexedDbBudgetRepository: BudgetRepository = {
   async exportDatabase(): Promise<BudgetDatabaseSnapshot> {
     await initIndexedDb();
 
-    const [budgetYears, budgetMonths, budgetAllocations, budgetExpenses, recurringExpenseRules] =
-      await Promise.all([
-        readAllBudgetYears(),
-        readAllBudgetMonths(),
-        readAllBudgetAllocations(),
-        readAllBudgetExpenses(),
-        readAllRecurringExpenseRules(),
-      ]);
-    const expenseCategories = await readAllCategoryRows();
+    const [
+      budgetYears,
+      budgetMonths,
+      budgetAllocations,
+      budgetExpenses,
+      recurringExpenseRules,
+      incomes,
+      expenseCategories,
+    ] = await Promise.all([
+      readAllBudgetYears(),
+      readAllBudgetMonths(),
+      readAllBudgetAllocations(),
+      readAllBudgetExpenses(),
+      readAllRecurringExpenseRules(),
+      readAllOneOffIncomes(),
+      readAllCategoryRows(),
+    ]);
 
     return createBudgetDatabaseSnapshot(
       {
@@ -1397,6 +1494,7 @@ export const indexedDbBudgetRepository: BudgetRepository = {
         budget_expenses: budgetExpenses,
         recurring_expense_rules: recurringExpenseRules,
         expense_categories: expenseCategories,
+        one_off_incomes: incomes,
       },
       APP_VERSION,
     );

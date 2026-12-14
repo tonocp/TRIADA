@@ -44,8 +44,10 @@
     <template v-else>
       <section class="budget-summary">
         <BudgetHero
-          :label="t('dashboard.annualPlannedIncome')"
-          :income="annualIncomePlanned"
+          :label="
+            t(summary.oneOffIncome ? 'oneOffIncome.annualTotal' : 'dashboard.annualPlannedIncome')
+          "
+          :income="summary.totalIncome"
           :buckets="summary.totalsByGroup"
           :ring-size="150"
           :ring-caption="t('dashboard.registered')"
@@ -93,7 +95,7 @@
         >
           <div class="month-card-header">
             <span class="month-card-title">{{ monthLabel(month.month) }}</span>
-            <span class="month-card-income">{{ formatCurrencyValue(month.monthlyIncome) }}</span>
+            <span class="month-card-income">{{ formatCurrencyValue(month.totalIncome) }}</span>
           </div>
 
           <p v-if="!month.hasBudget" class="month-empty">{{ t('dashboard.noBudgetForPeriod') }}</p>
@@ -135,7 +137,7 @@ import SpendTrend, { type TrendRow } from '../components/SpendTrend.vue';
 import TopCategories, { type TopCategoryEntry } from '../components/TopCategories.vue';
 import { categoryLabeller } from '../utils/categoryLabel';
 import { topCategories } from '../utils/insights';
-import { buildYearSummary } from '../utils/yearSummary';
+import { annualSpendingProgress, buildYearSummary } from '../utils/yearSummary';
 
 const route = useRoute();
 const router = useRouter();
@@ -184,16 +186,7 @@ const monthNames = computed<string[]>(() => {
   return localized.map((month) => String(month));
 });
 
-const annualIncomePlanned = computed(() => {
-  return summary.value.months.reduce((total, month) => total + month.monthlyIncome, 0);
-});
-
-const yearProgress = computed(() => {
-  const planned = annualIncomePlanned.value;
-  if (planned === 0) return 0;
-  const spent = summary.value.totalsByGroup.reduce((total, bucket) => total + bucket.spent, 0);
-  return Math.round((spent / planned) * 100);
-});
+const yearProgress = computed(() => annualSpendingProgress(summary.value));
 
 function toInteger(value: unknown): number | null {
   if (typeof value !== 'string') {

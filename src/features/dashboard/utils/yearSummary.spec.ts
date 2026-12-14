@@ -1,6 +1,6 @@
 import { GROUP_ORDER, type BudgetMonth, type GroupType } from '@/domain/entities';
 import { describe, expect, it } from 'vitest';
-import { buildYearSummary } from './yearSummary';
+import { annualSpendingProgress, buildYearSummary } from './yearSummary';
 
 function createMonth(
   month: number,
@@ -85,6 +85,16 @@ describe('buildYearSummary', () => {
       savings: { allocated: 20_000, spent: 5_000 },
     });
 
+    march.oneOffIncomes = [
+      {
+        id: 'pc',
+        budgetMonthId: march.id,
+        date: '2026-03-05',
+        amount: 45_000,
+        description: 'PC',
+        split: { needs: 0, wants: 0, savings: 100 },
+      },
+    ];
     const summary = buildYearSummary([march], 2026);
     const january = summary.months[0];
     const marchSummary = summary.months[2];
@@ -97,6 +107,8 @@ describe('buildYearSummary', () => {
       year: 2026,
       hasBudget: false,
       monthlyIncome: 0,
+      oneOffIncome: 0,
+      totalIncome: 0,
       buckets: {
         needs: { allocated: 0, spent: 0 },
         wants: { allocated: 0, spent: 0 },
@@ -106,6 +118,13 @@ describe('buildYearSummary', () => {
 
     expect(marchSummary?.hasBudget).toBe(true);
     expect(marchSummary?.monthlyIncome).toBe(100_000);
+    expect(marchSummary?.oneOffIncome).toBe(45_000);
+    expect(marchSummary?.totalIncome).toBe(145_000);
+    expect(summary).toMatchObject({
+      plannedIncome: 100_000,
+      oneOffIncome: 45_000,
+      totalIncome: 145_000,
+    });
     expect(marchSummary?.buckets.needs).toEqual({
       allocated: 50_000,
       spent: 20_000,
@@ -132,5 +151,32 @@ describe('buildYearSummary', () => {
       wants: { allocated: 30_000, spent: 10_000 },
       savings: { allocated: 20_000, spent: 5_000 },
     });
+  });
+});
+
+describe('annualSpendingProgress', () => {
+  it('measures annual spending against planned plus one-off income', () => {
+    const june = createMonth(6, 2026, {
+      needs: { allocated: 50_000, spent: 70_000 },
+      wants: { allocated: 30_000, spent: 18_000 },
+      savings: { allocated: 20_000, spent: 0 },
+    });
+    expect(annualSpendingProgress(buildYearSummary([june], 2026))).toBe(88);
+
+    june.oneOffIncomes = [
+      {
+        id: 'pc',
+        budgetMonthId: june.id,
+        date: '2026-06-10',
+        amount: 25_000,
+        description: 'PC',
+        split: { needs: 50, wants: 30, savings: 20 },
+      },
+    ];
+    expect(annualSpendingProgress(buildYearSummary([june], 2026))).toBe(70);
+  });
+
+  it('reports zero progress when the year has no income', () => {
+    expect(annualSpendingProgress(buildYearSummary([], 2026))).toBe(0);
   });
 });

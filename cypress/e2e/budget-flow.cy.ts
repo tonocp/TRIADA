@@ -51,6 +51,7 @@ function goToMonth(): void {
 
 function openAddExpense(): void {
   cy.get('#bottom-nav-add').click({ force: true });
+  cy.contains('#bottom-nav-add-menu [role="menuitem"]', 'Agregar Gasto').click();
   cy.url().should('include', '/month');
   cy.get('.expense-sheet:visible').should('be.visible');
 }
@@ -58,6 +59,20 @@ function openAddExpense(): void {
 function submitAddExpense(): void {
   cy.get('#expense-submit', { timeout: 10000 }).click({ force: true });
   cy.get('.expense-sheet').should('not.exist');
+}
+
+function expectEdgeToEdgeTransactionSheet(): void {
+  cy.get('.transaction-sheet').should(($sheet) => {
+    const sheet = $sheet[0]!;
+    const viewport = sheet.ownerDocument.documentElement;
+    const rect = sheet.getBoundingClientRect();
+    expect(rect.left, 'left edge').to.be.closeTo(0, 1);
+    expect(rect.right, 'right edge').to.be.closeTo(viewport.clientWidth, 1);
+    expect(rect.bottom, 'bottom edge').to.be.closeTo(viewport.clientHeight, 1);
+    const fields = sheet.querySelector('.transaction-sheet-fields')!;
+    expect(fields.scrollWidth, 'fields fit without horizontal overflow').to.equal(fields.clientWidth);
+  });
+  cy.get('.transaction-sheet .p-dialog-close-button').should('not.exist');
 }
 
 function addSavings(amount: string): void {
@@ -199,6 +214,105 @@ describe('Budget flow', () => {
     setNetworkOnline();
   });
 
+  it('registers, moves and deletes a one-off income without changing regular income', () => {
+    cy.viewport('iphone-8');
+    freezeMidJune();
+    createBudget('1800');
+    cy.get('[data-testid="year-month-card-6"]').click();
+    cy.get('.budget-summary').should('not.contain.text', 'Agregar Gasto');
+    cy.get('.budget-summary').should('not.contain.text', 'Registrar ingreso puntual');
+    cy.get('#bottom-nav-add').click();
+    cy.get('#bottom-nav-add-menu').should(($menu) => {
+      const menu = $menu[0]!.getBoundingClientRect();
+      const trigger = $menu[0]!.ownerDocument.querySelector('#bottom-nav-add')!.getBoundingClientRect();
+      expect(menu.bottom).to.be.lessThan(trigger.top);
+      expect(menu.left + menu.width / 2).to.be.closeTo(trigger.left + trigger.width / 2, 2);
+      expect(menu.right).to.be.lessThan(375);
+    });
+    cy.contains('#bottom-nav-add-menu [role="menuitem"]', 'Registrar ingreso puntual').click();
+    expectEdgeToEdgeTransactionSheet();
+    cy.get('.transaction-sheet').should('have.attr', 'aria-labelledby', 'one-off-amount-sheet-title');
+    cy.contains('.transaction-sheet h2', 'Nuevo ingreso puntual').should('be.visible');
+    cy.focused().should('have.id', 'one-off-amount');
+    cy.get('#one-off-description').type('Venta del PC').should('have.value', 'Venta del PC');
+    cy.get('#one-off-amount').type('450');
+    cy.get('[data-testid="income-share-savings"]').should('contain.text', '90');
+    cy.get('#one-off-custom-split').click().should('have.attr', 'aria-expanded', 'true');
+    setSplit({ needs: '0', wants: '0', savings: '100' });
+    expectEdgeToEdgeTransactionSheet();
+    cy.get('[data-testid="income-share-savings"]').should('contain.text', '450');
+    cy.get('#save-one-off-income').should('have.attr', 'type', 'submit');
+    cy.get('#save-one-off-income').should('contain.text', 'Guardar ingreso');
+    cy.get('#save-one-off-income').click();
+    cy.get('[data-testid="one-off-income-list"]').should('contain.text', 'Venta del PC');
+    cy.reload();
+    cy.get('[data-testid="one-off-income-list"]').should('contain.text', 'Venta del PC');
+    navTo('Año');
+    cy.get('[data-testid="year-month-card-6"] .month-card-income').should('contain.text', '2.250,00');
+    cy.get('[data-testid="year-month-card-6"]').click();
+    cy.get('[data-testid="edit-one-off-income"]').click();
+    cy.contains('.transaction-sheet h2', 'Editar ingreso puntual').should('be.visible');
+    cy.get('#one-off-date').type('2026-07-01').should('have.value', '2026-07-01');
+    cy.contains('.transaction-sheet header', 'julio de 2026').should('be.visible');
+    cy.get('#save-one-off-income').click();
+    cy.get('[data-testid="one-off-income-list"]').should('not.exist');
+    navTo('Año');
+    cy.get('[data-testid="year-month-card-6"] .month-card-income').should('contain.text', '1.800,00');
+    cy.get('[data-testid="year-month-card-7"] .month-card-income').should('contain.text', '2.250,00');
+    cy.get('[data-testid="year-month-card-7"]').click();
+    cy.get('[data-testid="delete-one-off-income"]').click();
+    cy.get('#confirm-delete-one-off-income').click();
+    cy.get('[data-testid="one-off-income-list"]').should('not.exist');
+  });
+
+  it('logs and survives a failed month reload after saving a one-off income', () => {
+    createBudget('1800');
+    goToMonth();
+    cy.get('#bottom-nav-add').click();
+    cy.contains('#bottom-nav-add-menu [role="menuitem"]', 'Registrar ingreso puntual').click();
+    cy.get('#one-off-description').type('Venta del PC');
+    cy.get('#one-off-amount').type('450');
+    cy.window().then((win) => {
+      cy.spy(win.console, 'error').as('consoleError');
+      const getAll = win.IDBIndex.prototype.getAll;
+      cy.stub(win.IDBIndex.prototype, 'getAll').callsFake(function (
+        this: IDBIndex,
+        ...args: Parameters<IDBIndex['getAll']>
+      ) {
+        if (this.objectStore.name === 'one_off_incomes') throw new Error('read blocked');
+        return getAll.apply(this, args);
+      });
+    });
+    cy.get('#save-one-off-income').click();
+    cy.get('@consoleError').should('have.been.calledWith', 'Failed to load month data:');
+    cy.get('.transaction-sheet').should('not.exist');
+    cy.get('.budget-summary').should('be.visible');
+  });
+
+  it('slides the transaction sheet up from below the viewport on mobile', () => {
+    cy.viewport('iphone-8');
+    cy.then(() => Cypress.automation('remote:debugger:protocol', {
+      command: 'Emulation.setEmulatedMedia',
+      params: { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] },
+    }));
+    createBudget('1800');
+    const openingFrames: number[] = [];
+    cy.document().then((doc) => {
+      expect(doc.defaultView!.matchMedia('(prefers-reduced-motion: reduce)').matches).to.be.false;
+      doc.addEventListener('animationstart', (event) => {
+        const panel = event.target as HTMLElement;
+        if (panel.matches('.transaction-sheet')) {
+          openingFrames.push(panel.getBoundingClientRect().bottom - doc.documentElement.clientHeight);
+        }
+      });
+    });
+    openAddExpense();
+    cy.get('.transaction-sheet').should(() => expect(openingFrames[0]).to.be.greaterThan(20));
+    expectEdgeToEdgeTransactionSheet();
+    cy.then(() => Cypress.automation('remote:debugger:protocol', {
+      command: 'Emulation.setEmulatedMedia', params: { features: [] },
+    }));
+  });
   it('should create a budget in setup and land on the year view', () => {
     createBudget('1000');
 
@@ -342,6 +456,22 @@ describe('Budget flow', () => {
     cy.contains('100,50 €').should('be.visible');
   });
 
+  it('should save an expense once when the sheet is submitted twice in a row', () => {
+    createBudget('1000');
+
+    openAddExpense();
+    cy.get('#expense-amount').type('12');
+    cy.get('.transaction-sheet-form').then(($form) => {
+      const form = $form[0] as HTMLFormElement;
+      form.requestSubmit();
+      form.requestSubmit();
+    });
+    cy.get('.expense-sheet').should('not.exist');
+    cy.reload();
+    cy.get('.group-display[data-group="needs"]').click();
+    cy.get('.expense-history-item').should('have.length', 1);
+  });
+
   it('should apply recurring expense from current month to future months', () => {
     freezeMidJune();
     createBudget('1000');
@@ -463,14 +593,17 @@ describe('Budget flow', () => {
   });
 
   it('should add an expense to the month in view and back-fill a recurring one from there', () => {
+    cy.viewport(320, 568);
     freezeMidJune();
     createBudget('1200');
     goToMonth();
 
     cy.get('.month-selector .p-button').eq(0).click({ force: true });
 
-    cy.get('#bottom-nav-add').click({ force: true });
-    cy.get('.expense-sheet:visible').should('be.visible');
+    openAddExpense();
+    expectEdgeToEdgeTransactionSheet();
+    cy.contains('.transaction-sheet h2', 'Nuevo gasto').should('be.visible');
+    cy.get('#expense-submit').should('contain.text', 'Guardar gasto');
 
     cy.get('#expense-amount').clear();
     cy.get('#expense-amount').type('90');

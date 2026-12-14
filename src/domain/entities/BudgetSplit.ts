@@ -20,6 +20,10 @@ export function isValidBudgetSplit(split: BudgetSplit): boolean {
   return total === 100;
 }
 
+export function isBudgetSplit(raw: unknown): raw is BudgetSplit {
+  return typeof raw === 'object' && raw !== null && isValidBudgetSplit(raw as BudgetSplit);
+}
+
 export function parseBudgetSplit(raw: unknown): BudgetSplit {
   const source: unknown = typeof raw === 'string' ? safeParse(raw) : raw;
   const record = (source ?? {}) as Record<string, unknown>;

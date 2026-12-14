@@ -6,6 +6,8 @@ export const {
   getBudgetYearByYear,
   createBudgetMonth,
   getBudgetMonth,
+  saveOneOffIncome,
+  deleteOneOffIncome,
   createBudgetAllocation,
   addExpenseToAllocation,
   addExpense,
