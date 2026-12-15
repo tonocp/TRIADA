@@ -60,7 +60,7 @@
     </div>
     <div class="transaction-field">
       <label class="transaction-label" for="one-off-date">{{ t('oneOffIncome.date') }}</label>
-      <input id="one-off-date" v-model="date" class="transaction-input" type="date" />
+      <input id="one-off-date" v-model="date" class="transaction-input income-date" type="date" />
     </div>
     <p v-if="validDate && !loadingBudget && !targetSplit" class="income-period-error" role="alert">
       {{ t('oneOffIncome.noBudget') }}
@@ -309,6 +309,19 @@ async function remove(): Promise<void> {
 </script>
 
 <style scoped>
+.income-date {
+  /* iOS WebKit applies its own sizing and centering to native date fields. */
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  max-inline-size: 100%;
+  block-size: 2.75rem;
+}
+.income-date::-webkit-date-and-time-value {
+  margin: 0;
+  min-inline-size: 0;
+  text-align: start;
+}
 .income-panel {
   display: grid;
   gap: 0.65rem;

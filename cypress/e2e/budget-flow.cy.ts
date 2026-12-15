@@ -231,6 +231,16 @@ describe('Budget flow', () => {
     });
     cy.contains('#bottom-nav-add-menu [role="menuitem"]', 'Registrar ingreso puntual').click();
     expectEdgeToEdgeTransactionSheet();
+    cy.get('#one-off-date').should(($date) => {
+      const date = $date[0]!;
+      const description = date.ownerDocument.querySelector('#one-off-description')!;
+      const field = date.getBoundingClientRect();
+      const reference = description.getBoundingClientRect();
+      expect(field.left).to.be.closeTo(reference.left, 1);
+      expect(field.right).to.be.closeTo(reference.right, 1);
+      expect(field.height).to.be.closeTo(reference.height, 1);
+      expect(date.ownerDocument.defaultView!.getComputedStyle(date).appearance).to.equal('none');
+    });
     cy.get('.transaction-sheet').should('have.attr', 'aria-labelledby', 'one-off-amount-sheet-title');
     cy.contains('.transaction-sheet h2', 'Nuevo ingreso puntual').should('be.visible');
     cy.focused().should('have.id', 'one-off-amount');
