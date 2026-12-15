@@ -36,6 +36,9 @@ pnpm build         # build de producción
 pnpm build:check   # formato + cobertura + tipos + lint
 ```
 
+Si Cypress aún no tiene su binario instalado, ejecuta `pnpm exec cypress install`
+antes de lanzar las pruebas E2E.
+
 ## Despliegue
 
 Sitio estático en [Netlify](https://www.netlify.com/): detecta el build de Vite y
