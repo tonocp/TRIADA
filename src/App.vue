@@ -63,7 +63,7 @@ const { needRefresh, updateServiceWorker } = useRegisterSW();
   left: 0.75rem;
   right: 0.75rem;
   bottom: calc(0.75rem + env(safe-area-inset-bottom));
-  z-index: 20;
+  z-index: 19;
 }
 
 .app-update--nav {

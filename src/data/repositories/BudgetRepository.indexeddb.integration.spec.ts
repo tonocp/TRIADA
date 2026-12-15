@@ -1,4 +1,9 @@
-import { GROUP_ORDER } from '@/domain/entities';
+import {
+  GROUP_ORDER,
+  type CreateExpenseInput,
+  type Expense,
+  type UpdateExpenseInput,
+} from '@/domain/entities';
 import { IDBKeyRange, indexedDB } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -100,72 +105,14 @@ interface IndexedDbRepositoryModule {
       allocated: number;
       spent: number;
     }>;
-    addExpense: (input: {
-      budgetMonthId: string;
-      group: 'needs' | 'wants' | 'savings';
-      categoryId?: string;
-      amount: number;
-      description: string;
-      isRecurring?: boolean;
-    }) => Promise<{
-      id: string;
-      budgetMonthId: string;
-      group: 'needs' | 'wants' | 'savings';
-      categoryId: string;
-      amount: number;
-      description: string;
-      recurringRuleId: string | null;
-      createdAt: string;
-      updatedAt: string;
-    }>;
-    updateExpense: (input: {
-      expenseId: string;
-      amount: number;
-      description: string;
-      group?: 'needs' | 'wants' | 'savings';
-      categoryId?: string;
-      applyToFuture?: boolean;
-    }) => Promise<{
-      id: string;
-      budgetMonthId: string;
-      group: 'needs' | 'wants' | 'savings';
-      categoryId: string;
-      amount: number;
-      description: string;
-      recurringRuleId: string | null;
-      createdAt: string;
-      updatedAt: string;
-    }>;
+    addExpense: (input: CreateExpenseInput) => Promise<Expense>;
+    updateExpense: (input: UpdateExpenseInput) => Promise<Expense>;
     deleteExpense: (input: { expenseId: string; applyToFuture?: boolean }) => Promise<void>;
     getExpensesByMonthAndGroup: (
       budgetMonthId: string,
       group: 'needs' | 'wants' | 'savings',
-    ) => Promise<
-      Array<{
-        id: string;
-        budgetMonthId: string;
-        group: 'needs' | 'wants' | 'savings';
-        categoryId: string;
-        amount: number;
-        description: string;
-        recurringRuleId: string | null;
-        createdAt: string;
-        updatedAt: string;
-      }>
-    >;
-    getExpensesByYear: (budgetYearId: string) => Promise<
-      Array<{
-        id: string;
-        budgetMonthId: string;
-        group: 'needs' | 'wants' | 'savings';
-        categoryId: string;
-        amount: number;
-        description: string;
-        recurringRuleId: string | null;
-        createdAt: string;
-        updatedAt: string;
-      }>
-    >;
+    ) => Promise<Expense[]>;
+    getExpensesByYear: (budgetYearId: string) => Promise<Expense[]>;
     getCategoriesByGroup: (
       group: 'needs' | 'wants' | 'savings',
       options?: { includeInactive?: boolean },
@@ -584,10 +531,12 @@ describe('data/repositories IndexedDB integration', () => {
       group: 'needs',
       amount: 12_345,
       description: 'Supermercado semanal',
+      date: '2026-05-04',
     });
 
     expect(created.description).toBe('Supermercado semanal');
     expect(created.amount).toBe(12_345);
+    expect(created.date).toBe('2026-05-04');
 
     await repositoryModule.indexedDbBudgetRepository.addExpense({
       budgetMonthId: budgetMonth.id,
@@ -615,6 +564,7 @@ describe('data/repositories IndexedDB integration', () => {
       );
 
     expect(needsExpenses).toHaveLength(2);
+    expect(needsExpenses.find((expense) => expense.id === created.id)?.date).toBe('2026-05-04');
     expect(needsExpenses.map((expense) => expense.description)).toEqual(
       expect.arrayContaining(['Supermercado semanal', 'Transporte']),
     );
@@ -646,6 +596,42 @@ describe('data/repositories IndexedDB integration', () => {
     expect(
       await repositoryModule.indexedDbBudgetRepository.getExpensesByYear(otherYear.budgetYear.id),
     ).toEqual([]);
+  });
+
+  it('should list expenses by expense date and fall back to creation time', async () => {
+    const { repositoryModule } = await loadModules();
+    const repository = repositoryModule.indexedDbBudgetRepository;
+    const { months } = await repository.createYearWithAllocations(100_000, 2026, 'USD');
+    const budgetMonthId = months[5]!.id;
+
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      for (const [createdAt, description, date] of [
+        ['2026-06-10T10:00:00.000Z', 'Sin fecha', undefined],
+        ['2026-06-15T10:00:00.000Z', 'Dia 14 primero', '2026-06-14'],
+        ['2026-06-15T11:00:00.000Z', 'Dia 14 segundo', '2026-06-14'],
+        ['2026-06-15T12:00:00.000Z', 'Dia 3', '2026-06-03'],
+      ] as const) {
+        vi.setSystemTime(new Date(createdAt));
+        await repository.addExpense({
+          budgetMonthId,
+          group: 'needs',
+          amount: 1_000,
+          description,
+          date,
+        });
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+
+    const expenses = await repository.getExpensesByMonthAndGroup(budgetMonthId, 'needs');
+    expect(expenses.map((expense) => expense.description)).toEqual([
+      'Dia 14 segundo',
+      'Dia 14 primero',
+      'Sin fecha',
+      'Dia 3',
+    ]);
   });
 
   it('should update and delete expense while keeping allocation spent in sync', async () => {
@@ -811,10 +797,18 @@ describe('data/repositories IndexedDB integration', () => {
       group: 'needs',
       amount: 10_000,
       description: 'Renta',
+      date: '2026-05-31',
       isRecurring: true,
     });
 
     expect(recurring.recurringRuleId).not.toBeNull();
+    expect(recurring.date).toBe('2026-05-31');
+    const [juneExpense] =
+      await repositoryModule.indexedDbBudgetRepository.getExpensesByMonthAndGroup(
+        result.months[5]!.id,
+        'needs',
+      );
+    expect(juneExpense?.date).toBe('2026-06-30');
 
     const month4Before = await repositoryModule.indexedDbBudgetRepository.getBudgetMonth(
       result.budgetYear.id,

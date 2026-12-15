@@ -69,6 +69,7 @@
       :categories-by-group="categoriesByGroup"
       :category-label="categoryLabel"
       :month-label="sheetMonthLabel"
+      :period="activePeriod"
       :busy="savingExpense"
       @submit="handleExpenseSubmit"
       @manage-categories="openManageCategories"
@@ -278,7 +279,7 @@
             </div>
             <span class="expense-history-description">{{ expense.description }}</span>
             <div class="expense-history-meta-row">
-              <span class="expense-history-date">{{ formatExpenseDate(expense.createdAt) }}</span>
+              <span class="expense-history-date">{{ formatExpenseDate(expense) }}</span>
               <span v-if="expense.recurringRuleId" class="expense-history-recurring">
                 {{ t('dashboard.recurring') }}
               </span>
@@ -419,6 +420,7 @@ const budgetMonth = ref<BudgetMonth | null>(null);
 const incomePanel = useTemplateRef('incomePanel');
 const activeYear = ref(new Date().getFullYear());
 const activeMonth = ref(new Date().getMonth() + 1);
+const activePeriod = computed(() => ({ year: activeYear.value, month: activeMonth.value }));
 const selectedPeriod = ref<Date>(new Date(activeYear.value, activeMonth.value - 1, 1));
 let isRepairingYear = false;
 let isRebuildingYear = false;
@@ -862,6 +864,7 @@ async function addExpense(payload: ExpenseSheetSubmit): Promise<void> {
       categoryId: payload.categoryId,
       amount: payload.amount,
       description: payload.description,
+      date: payload.date,
       isRecurring: payload.isRecurring,
     });
 
@@ -901,8 +904,10 @@ function openAddExpense(): void {
   showExpenseSheet.value = true;
 }
 
-function formatExpenseDate(value: string): string {
-  return formatDate(value, { dateStyle: 'medium' });
+function formatExpenseDate(expense: Expense): string {
+  return expense.date
+    ? formatDate(expense.date, { dateStyle: 'medium', timeZone: 'UTC' })
+    : formatDate(expense.createdAt, { dateStyle: 'medium' });
 }
 
 async function openExpenseHistory(group: GroupType): Promise<void> {

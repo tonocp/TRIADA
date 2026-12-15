@@ -8,6 +8,7 @@ export interface Expense {
   categoryId: CategoryId;
   amount: number;
   description: string;
+  date?: string;
   recurringRuleId: string | null;
   createdAt: string;
   updatedAt: string;
@@ -19,6 +20,7 @@ export interface CreateExpenseInput {
   categoryId?: CategoryId;
   amount: number;
   description: string;
+  date?: string;
   isRecurring?: boolean;
 }
 

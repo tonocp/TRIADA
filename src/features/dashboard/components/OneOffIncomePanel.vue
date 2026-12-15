@@ -52,16 +52,12 @@
     :busy="busy"
     @submit="save"
   >
-    <div class="transaction-field">
-      <label class="transaction-label" for="one-off-description">{{
-        t('oneOffIncome.description')
-      }}</label>
-      <input id="one-off-description" v-model="description" class="transaction-input" />
-    </div>
-    <div class="transaction-field">
-      <label class="transaction-label" for="one-off-date">{{ t('oneOffIncome.date') }}</label>
-      <input id="one-off-date" v-model="date" class="transaction-input income-date" type="date" />
-    </div>
+    <TransactionField
+      id="one-off-description"
+      v-model="description"
+      :label="t('oneOffIncome.description')"
+    />
+    <TransactionField id="one-off-date" v-model="date" :label="t('transaction.date')" type="date" />
     <p v-if="validDate && !loadingBudget && !targetSplit" class="income-period-error" role="alert">
       {{ t('oneOffIncome.noBudget') }}
     </p>
@@ -142,11 +138,12 @@ import {
   type OneOffIncome,
 } from '@/domain/entities';
 import BudgetSplitEditor from '@/shared/components/molecules/BudgetSplitEditor.vue';
+import TransactionField from '@/shared/components/molecules/TransactionField.vue';
 import TransactionSheet from '@/shared/components/molecules/TransactionSheet.vue';
 import { useCurrency } from '@/shared/composables/useCurrency';
 import { getIntlLocale, getLocale } from '@/shared/i18n';
 import { fromMinorUnits, isPositiveAmount, toMinorUnits } from '@/shared/utils/money';
-import { currentPeriod } from '@/shared/utils/period';
+import { defaultDateInPeriod } from '@/shared/utils/period';
 import Button from 'primevue/button';
 import Dialog from 'primevue/dialog';
 import { useToast } from 'primevue/usetoast';
@@ -233,18 +230,11 @@ watch([showEditor, datePeriod], async ([visible, period], _, onCleanup) => {
   }
 });
 
-function pad(value: number): string {
-  return String(value).padStart(2, '0');
-}
-
 function openEditor(entry?: OneOffIncome): void {
-  const { year, month } = props.month;
-  const now = currentPeriod();
-  const day = now.year === year && now.month === month ? new Date().getDate() : 1;
   editingId.value = entry?.id;
   description.value = entry?.description ?? '';
   amount.value = entry ? fromMinorUnits(entry.amount) : '';
-  date.value = entry?.date ?? `${year}-${pad(month)}-${pad(day)}`;
+  date.value = entry?.date ?? defaultDateInPeriod(props.month);
   custom.value = !!entry;
   customSplit.value = { ...(entry?.split ?? props.budgetYear.split) };
   showEditor.value = true;
@@ -309,19 +299,6 @@ async function remove(): Promise<void> {
 </script>
 
 <style scoped>
-.income-date {
-  /* iOS WebKit applies its own sizing and centering to native date fields. */
-  -webkit-appearance: none;
-  appearance: none;
-  display: block;
-  max-inline-size: 100%;
-  block-size: 2.75rem;
-}
-.income-date::-webkit-date-and-time-value {
-  margin: 0;
-  min-inline-size: 0;
-  text-align: start;
-}
 .income-panel {
   display: grid;
   gap: 0.65rem;

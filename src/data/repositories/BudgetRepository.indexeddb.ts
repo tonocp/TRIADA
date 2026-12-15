@@ -42,6 +42,7 @@ import {
   type GroupType,
 } from '@/domain/entities';
 import type { SupportedCurrency } from '@/shared/composables/useCurrency';
+import { dateInPeriod } from '@/shared/utils/period';
 import {
   assertValidBudgetDatabaseSnapshot,
   createBudgetDatabaseSnapshot,
@@ -101,6 +102,7 @@ interface ExpenseRow {
   category_id: CategoryId;
   amount: number;
   description: string;
+  date?: string;
   recurring_rule_id: string | null;
   created_at: string;
   updated_at: string;
@@ -392,6 +394,7 @@ function mapExpenseRow(row: ExpenseRow): Expense {
     categoryId: row.category_id,
     amount: row.amount,
     description: row.description,
+    date: row.date,
     recurringRuleId: row.recurring_rule_id ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -846,6 +849,7 @@ export const indexedDbBudgetRepository: BudgetRepository = {
         amount: input.amount,
         description: input.description,
         recurring_rule_id: null,
+        date: input.date,
         created_at: now,
         updated_at: now,
       };
@@ -899,6 +903,7 @@ export const indexedDbBudgetRepository: BudgetRepository = {
         amount: input.amount,
         description: input.description,
         recurring_rule_id: recurringRuleId,
+        date: input.date && dateInPeriod(month, Number(input.date.slice(8))),
         created_at: now,
         updated_at: now,
       };
@@ -919,6 +924,7 @@ export const indexedDbBudgetRepository: BudgetRepository = {
         amount: input.amount,
         description: input.description,
         recurring_rule_id: recurringRuleId,
+        date: input.date,
         created_at: now,
         updated_at: now,
       })
@@ -932,7 +938,11 @@ export const indexedDbBudgetRepository: BudgetRepository = {
 
     return rows
       .map(mapExpenseRow)
-      .sort((left, right) => toTimestamp(right.createdAt) - toTimestamp(left.createdAt));
+      .sort(
+        (left, right) =>
+          toTimestamp(right.date ?? right.createdAt) - toTimestamp(left.date ?? left.createdAt) ||
+          toTimestamp(right.createdAt) - toTimestamp(left.createdAt),
+      );
   },
 
   async getExpensesByYear(budgetYearId: string): Promise<Expense[]> {

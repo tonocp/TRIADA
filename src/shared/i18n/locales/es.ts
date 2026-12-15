@@ -22,7 +22,10 @@ export default {
   },
   transaction: {
     amount: 'Importe',
+    date: 'Fecha',
+    dateOutsideMonth: 'Elige una fecha dentro del mes de este presupuesto.',
     saveExpense: 'Guardar gasto',
+    shortGroups: { needs: 'Necesidades', wants: 'Personales', savings: 'Ahorro' },
   },
   oneOffIncome: {
     title: 'Ingresos puntuales',
@@ -34,7 +37,6 @@ export default {
     deleteEntry: 'Borrar {description}',
     confirmDelete: '¿Quieres borrar el ingreso «{description}»?',
     description: 'Concepto',
-    date: 'Fecha',
     split: 'Reparto del ingreso',
     custom: 'Personalizar reparto',
     useUsual: 'Usar reparto habitual',

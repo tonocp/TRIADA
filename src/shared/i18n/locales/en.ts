@@ -22,7 +22,10 @@ export default {
   },
   transaction: {
     amount: 'Amount',
+    date: 'Date',
+    dateOutsideMonth: 'Choose a date within the month of this budget.',
     saveExpense: 'Save expense',
+    shortGroups: { needs: 'Needs', wants: 'Wants', savings: 'Savings' },
   },
   oneOffIncome: {
     title: 'One-off income',
@@ -34,7 +37,6 @@ export default {
     deleteEntry: 'Delete {description}',
     confirmDelete: 'Delete the income “{description}”?',
     description: 'Description',
-    date: 'Date',
     split: 'Income split',
     custom: 'Customize split',
     useUsual: 'Use usual split',

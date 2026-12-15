@@ -323,6 +323,34 @@ describe('Budget flow', () => {
       command: 'Emulation.setEmulatedMedia', params: { features: [] },
     }));
   });
+  it('should keep the add menu above the pending update banner', () => {
+    cy.viewport('iphone-8');
+    createBudget('1800');
+    cy.get('.app-shell').then(($shell) => {
+      const shell = $shell[0]!;
+      const banner = shell.ownerDocument.createElement('div');
+      for (const name of shell.getAttributeNames().filter((attr) => attr.startsWith('data-v-'))) {
+        banner.setAttribute(name, '');
+      }
+      banner.className = 'app-update app-update--nav';
+      banner.style.height = '4rem';
+      shell.parentElement!.append(banner);
+      expect(shell.ownerDocument.defaultView!.getComputedStyle(banner).position).to.equal('fixed');
+    });
+    cy.get('#bottom-nav-add').click();
+    cy.get('#bottom-nav-add-menu [role="menuitem"]').should(($items) => {
+      expect($items).to.have.length(2);
+      for (const item of Array.from($items)) {
+        const rect = item.getBoundingClientRect();
+        const top = item.ownerDocument.elementFromPoint(
+          rect.left + rect.width / 2,
+          rect.top + rect.height / 2,
+        );
+        expect(item.contains(top), item.textContent ?? '').to.equal(true);
+      }
+    });
+  });
+
   it('should create a budget in setup and land on the year view', () => {
     createBudget('1000');
 
@@ -450,12 +478,34 @@ describe('Budget flow', () => {
   });
 
   it('should add an expense from the FAB and persist it after reload', () => {
+    cy.viewport(320, 700);
+    freezeMidJune();
     createBudget('1000');
 
     openAddExpense();
+    cy.get('[data-testid="expense-group-selector"]').should(($row) => {
+      const buttons = Array.from($row[0]!.querySelectorAll('button'));
+      const bounds = $row[0]!.getBoundingClientRect();
+      expect(buttons).to.have.length(3);
+      for (const button of buttons) {
+        const rect = button.getBoundingClientRect();
+        expect(rect.top).to.be.closeTo(buttons[0]!.getBoundingClientRect().top, 1);
+        expect(rect.right).to.be.at.most(bounds.right + 1);
+      }
+    });
+    cy.get('#expense-date')
+      .should('have.value', '2026-06-15')
+      .and('have.attr', 'min', '2026-06-01')
+      .and('have.attr', 'max', '2026-06-30');
     cy.get('#expense-amount').should('not.be.disabled');
     cy.get('#expense-amount').clear();
     cy.get('#expense-amount').type('100.50');
+    cy.get('.expense-date-error').should('not.exist');
+    cy.get('#expense-date').type('2026-07-01');
+    cy.get('.expense-date-error').should('be.visible');
+    cy.get('#expense-submit').should('be.disabled');
+    cy.get('#expense-date').type('2026-06-03');
+    cy.get('.expense-date-error').should('not.exist');
     cy.get('input[placeholder="Describe este gasto"]').type('Supermercado semanal');
     submitAddExpense();
 
@@ -464,6 +514,10 @@ describe('Budget flow', () => {
     cy.reload();
 
     cy.contains('100,50 €').should('be.visible');
+    cy.get('.group-display[data-group="needs"]').click();
+    cy.contains('.expense-history-item', 'Supermercado semanal')
+      .find('.expense-history-date')
+      .should('have.text', '3 jun 2026');
   });
 
   it('should save an expense once when the sheet is submitted twice in a row', () => {

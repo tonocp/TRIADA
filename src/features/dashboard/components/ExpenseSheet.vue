@@ -12,52 +12,66 @@
     :busy="busy"
     @submit="submit"
   >
-    <span class="transaction-label">{{ t('dashboard.category') }}</span>
-    <div class="expense-chip-row" data-testid="expense-group-selector">
-      <button
-        v-for="g in groups"
-        :key="`group-${g}`"
-        type="button"
-        class="expense-chip"
-        :class="{ 'expense-chip--on': group === g }"
-        :data-group="g"
-        @click="group = g"
-      >
-        {{ t(`groups.${g}`) }}
-      </button>
-    </div>
-    <div class="expense-chip-row" data-testid="expense-category-list">
-      <button
-        v-for="category in categoriesForGroup"
-        :key="`cat-${category.id}`"
-        type="button"
-        class="expense-chip"
-        :class="{ 'expense-chip--on': categoryId === category.id }"
-        :data-group="group || undefined"
-        @click="categoryId = category.id"
-      >
-        {{ categoryLabel(category) }}
-      </button>
-      <button
-        type="button"
-        data-testid="open-manage-categories"
-        class="expense-chip expense-chip--ghost"
-        @click="$emit('manage-categories', group)"
-      >
-        <i class="pi pi-cog" aria-hidden="true"></i> {{ t('dashboard.manageCategories') }}
-      </button>
-    </div>
-
-    <label class="transaction-label" for="expense-description">
-      {{ t('dashboard.description') }}
-      <span class="expense-sheet-optional">· {{ t('common.optional') }}</span>
-    </label>
-    <input
+    <TransactionField
       id="expense-description"
       v-model="description"
-      class="transaction-input"
+      :label="t('dashboard.description')"
+      :hint="t('common.optional')"
       :placeholder="t('dashboard.descriptionPlaceholder')"
     />
+    <TransactionField
+      v-if="mode === 'add'"
+      id="expense-date"
+      v-model="date"
+      :label="t('transaction.date')"
+      type="date"
+      :min="dateBounds.min"
+      :max="dateBounds.max"
+      required
+    />
+    <p v-if="!isDateValid" class="expense-date-error" role="alert">
+      {{ t('transaction.dateOutsideMonth') }}
+    </p>
+    <div class="transaction-field">
+      <span class="transaction-label">{{ t('dashboard.category') }}</span>
+      <div class="expense-chip-row expense-chip-groups" data-testid="expense-group-selector">
+        <button
+          v-for="g in groups"
+          :key="`group-${g}`"
+          type="button"
+          class="expense-chip"
+          :class="{ 'expense-chip--on': group === g }"
+          :aria-label="t(`groups.${g}`)"
+          :aria-pressed="group === g"
+          :data-group="g"
+          @click="group = g"
+        >
+          {{ t(`transaction.shortGroups.${g}`) }}
+        </button>
+      </div>
+      <div class="expense-chip-row" data-testid="expense-category-list">
+        <button
+          v-for="category in categoriesForGroup"
+          :key="`cat-${category.id}`"
+          type="button"
+          class="expense-chip"
+          :class="{ 'expense-chip--on': categoryId === category.id }"
+          :aria-pressed="categoryId === category.id"
+          :data-group="group || undefined"
+          @click="categoryId = category.id"
+        >
+          {{ categoryLabel(category) }}
+        </button>
+        <button
+          type="button"
+          data-testid="open-manage-categories"
+          class="expense-chip expense-chip--ghost"
+          @click="$emit('manage-categories', group)"
+        >
+          <i class="pi pi-cog" aria-hidden="true"></i> {{ t('dashboard.manageCategories') }}
+        </button>
+      </div>
+    </div>
 
     <label v-if="showRecurringToggle" class="expense-sheet-toggle">
       <Checkbox v-model="recurringFlag" binary input-id="expense-recurring" />
@@ -69,8 +83,10 @@
 <script setup lang="ts">
 import type { Category, CategoryId, Expense, GroupType } from '@/domain/entities';
 import { GROUP_ORDER } from '@/domain/entities';
+import TransactionField from '@/shared/components/molecules/TransactionField.vue';
 import TransactionSheet from '@/shared/components/molecules/TransactionSheet.vue';
 import { fromMinorUnits, isPositiveAmount, toMinorUnits } from '@/shared/utils/money';
+import { dateInPeriod, defaultDateInPeriod, type Period } from '@/shared/utils/period';
 import Checkbox from 'primevue/checkbox';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -80,6 +96,7 @@ export interface ExpenseSheetSubmit {
   categoryId: CategoryId;
   amount: number;
   description: string;
+  date?: string;
   isRecurring: boolean;
   applyToFuture: boolean;
 }
@@ -91,6 +108,7 @@ const props = defineProps<{
   categoryLabel: (category: Category) => string;
   expense?: Expense | null;
   monthLabel?: string;
+  period: Period;
   busy?: boolean;
 }>();
 
@@ -105,6 +123,7 @@ const groups = GROUP_ORDER;
 
 const amount = ref('');
 const description = ref('');
+const date = ref('');
 const group = ref<GroupType | ''>('');
 const categoryId = ref<CategoryId | ''>('');
 const recurringFlag = ref(false);
@@ -129,7 +148,20 @@ const showRecurringToggle = computed(
   () => props.mode === 'add' || props.expense?.recurringRuleId != null,
 );
 
-const isValid = computed(() => isPositiveAmount(amount.value) && categoryId.value !== '');
+const dateBounds = computed(() => ({
+  min: dateInPeriod(props.period, 1),
+  max: dateInPeriod(props.period, 31),
+}));
+
+const isDateValid = computed(
+  () =>
+    props.mode === 'edit' ||
+    (date.value >= dateBounds.value.min && date.value <= dateBounds.value.max),
+);
+
+const isValid = computed(
+  () => isPositiveAmount(amount.value) && categoryId.value !== '' && isDateValid.value,
+);
 
 function firstCategoryId(forGroup: GroupType): CategoryId | '' {
   return props.categoriesByGroup[forGroup][0]?.id ?? '';
@@ -149,6 +181,7 @@ function reset(): void {
   categoryId.value = firstCategoryId('needs');
   amount.value = '';
   description.value = '';
+  date.value = defaultDateInPeriod(props.period);
   recurringFlag.value = false;
 }
 
@@ -175,6 +208,7 @@ function submit(): void {
     categoryId: categoryId.value,
     amount: toMinorUnits(amount.value),
     description: description.value.trim(),
+    date: props.mode === 'add' ? date.value : undefined,
     isRecurring: props.mode === 'add' && recurringFlag.value,
     applyToFuture: props.mode === 'edit' && recurringFlag.value,
   });
@@ -182,19 +216,29 @@ function submit(): void {
 </script>
 
 <style scoped>
-.expense-sheet-optional {
-  font-weight: 600;
-  text-transform: none;
-  letter-spacing: 0;
+.expense-date-error {
+  margin: 0;
 }
 
 .expense-chip-row {
   display: flex;
-  flex-wrap: wrap;
   gap: 0.4rem;
+  overflow-x: auto;
+  padding: 2px 3px 4px 2px;
+}
+
+.expense-chip-groups {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.expense-chip-groups .expense-chip {
+  padding-inline: 0.2rem;
 }
 
 .expense-chip {
+  flex: none;
+  white-space: nowrap;
   font: inherit;
   font-size: 0.78rem;
   font-weight: 600;
