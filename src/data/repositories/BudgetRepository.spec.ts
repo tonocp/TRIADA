@@ -21,6 +21,8 @@ const indexedDbRepositoryMock = {
   softDeleteCategoryAndReassign: vi.fn(),
   getAllocationsByMonth: vi.fn(),
   createYearWithAllocations: vi.fn(),
+  getBudgetExtension: vi.fn(),
+  fundBudgetYear: vi.fn(),
   exportDatabase: vi.fn(),
   importDatabase: vi.fn(),
 };

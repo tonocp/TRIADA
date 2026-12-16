@@ -1,6 +1,7 @@
 import type {
   AddExpenseToAllocationInput,
   BudgetAllocation,
+  BudgetExtension,
   BudgetMonth,
   BudgetSplit,
   BudgetYear,
@@ -13,6 +14,7 @@ import type {
   CreateExpenseInput,
   DeleteExpenseInput,
   Expense,
+  FundBudgetYearInput,
   GroupType,
   OneOffIncome,
   SaveOneOffIncomeInput,
@@ -26,7 +28,7 @@ import type { BudgetDatabaseSnapshot } from './BudgetRepository.snapshot';
 
 export interface BudgetRepository {
   createBudgetYear(input: CreateBudgetYearInput): Promise<BudgetYear>;
-  getLatestBudgetYear(): Promise<BudgetYear | null>;
+  getLatestBudgetYear(maxYear?: number): Promise<BudgetYear | null>;
   getBudgetYearByYear(year: number): Promise<BudgetYear | null>;
   createBudgetMonth(input: CreateBudgetMonthInput): Promise<BudgetMonth>;
   getBudgetMonth(budgetYearId: string, month: number): Promise<BudgetMonth | null>;
@@ -59,6 +61,8 @@ export interface BudgetRepository {
     currency: SupportedCurrency,
     split?: BudgetSplit,
   ): Promise<{ budgetYear: BudgetYear; months: BudgetMonth[] }>;
+  getBudgetExtension(year: number): Promise<BudgetExtension | null>;
+  fundBudgetYear(input: FundBudgetYearInput): Promise<void>;
   exportDatabase(): Promise<BudgetDatabaseSnapshot>;
   importDatabase(snapshot: unknown): Promise<void>;
 }

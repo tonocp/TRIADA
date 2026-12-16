@@ -16,6 +16,14 @@
       </div>
     </div>
 
+    <ExtendBudgetPanel
+      :year="activeYear"
+      :needed="monthLoads > 0 && !budgetMonth?.monthlyIncome"
+      :exists="budgetMonth !== null"
+      :revision="monthLoads"
+      @extended="refreshMonthData"
+    />
+
     <div class="budget-summary" v-if="budgetMonth && budgetYear">
       <BudgetHero
         :label="t(extraIncome ? 'oneOffIncome.monthlyTotal' : 'dashboard.monthlyIncome')"
@@ -65,10 +73,6 @@
         :interactive="true"
         @select="openExpenseHistory"
       />
-    </div>
-
-    <div v-else class="empty-state">
-      <p>{{ t('dashboard.noBudgetForPeriod') }}</p>
     </div>
 
     <ExpenseSheet
@@ -356,66 +360,22 @@
       />
     </TransactionSheet>
 
-    <Dialog
+    <RecurringExpensesDialog
       v-model:visible="showRecurringExpenses"
-      modal
-      :header="t('transaction.recurringExpenses')"
-      :style="{ width: 'min(90vw, 32rem)' }"
-    >
-      <p v-if="recurringExpenses.length === 0">{{ t('transaction.noRecurringExpenses') }}</p>
-      <ul v-else class="expense-history-list">
-        <li
-          v-for="expense in recurringExpenses"
-          :key="expense.id"
-          class="expense-history-item recurring-expense-row"
-          data-testid="recurring-expense"
-        >
-          <div class="recurring-expense-details">
-            <strong>{{ expense.description || expenseCategoryLabel(expense) }}</strong>
-            <span>{{ formatCurrencyValue(expense.amount) }}</span>
-          </div>
-          <div class="expense-history-actions">
-            <Button
-              icon="pi pi-pencil"
-              text
-              rounded
-              severity="secondary"
-              :aria-label="t('dashboard.editExpense')"
-              data-testid="edit-recurring-expense"
-              @click="startExpenseEdit(expense)"
-            />
-            <Button
-              icon="pi pi-trash"
-              text
-              rounded
-              severity="danger"
-              :aria-label="t('transaction.endRecurringExpense')"
-              data-testid="end-recurring-expense"
-              @click="askExpenseDelete(expense)"
-            />
-          </div>
-        </li>
-      </ul>
-      <template #footer>
-        <Button
-          :label="t('transaction.newRecurringExpense')"
-          icon="pi pi-plus"
-          id="add-recurring-expense"
-          @click="openAddExpense(true)"
-        />
-      </template>
-    </Dialog>
+      :expenses="recurringExpenses"
+      :category-label="expenseCategoryLabel"
+      @add="openAddExpense(true)"
+      @edit="startExpenseEdit"
+      @end="askExpenseDelete"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import { initDatabase } from '@/data/database';
 import {
-  createBudgetAllocation,
-  createBudgetMonth,
   createCategory as createCategoryRecord,
   addExpense as createExpenseRecord,
-  createYearWithAllocations,
   deleteExpense as deleteExpenseRecord,
   ensureBudgetForMovement,
   getActiveBudgetYear,
@@ -430,7 +390,6 @@ import {
 } from '@/data/repositories';
 import {
   GROUP_ORDER,
-  allocateBudget,
   compareGroups,
   totalOneOffIncome,
   type BudgetAllocation,
@@ -459,10 +418,12 @@ import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import ExpenseSheet, { type ExpenseSheetSubmit } from '../components/ExpenseSheet.vue';
+import ExtendBudgetPanel from '../components/ExtendBudgetPanel.vue';
 import MonthlyMovementsSheet, {
   type MonthlyMovement,
 } from '../components/MonthlyMovementsSheet.vue';
 import OneOffIncomePanel from '../components/OneOffIncomePanel.vue';
+import RecurringExpensesDialog from '../components/RecurringExpensesDialog.vue';
 import RecurringScopeFields, { type RecurringScope } from '../components/RecurringScopeFields.vue';
 import { categoryLabeller } from '../utils/categoryLabel';
 
@@ -480,8 +441,6 @@ const activeYear = ref(new Date().getFullYear());
 const activeMonth = ref(new Date().getMonth() + 1);
 const activePeriod = computed(() => ({ year: activeYear.value, month: activeMonth.value }));
 const selectedPeriod = ref<Date>(new Date(activeYear.value, activeMonth.value - 1, 1));
-let isRepairingYear = false;
-let isRebuildingYear = false;
 
 const swipeEl = ref<HTMLElement | null>(null);
 const showExpenseSheet = ref(false);
@@ -495,6 +454,7 @@ const editingExpense = ref<Expense | null>(null);
 const showExpenseHistory = ref(false);
 const showDeleteExpenseConfirm = ref(false);
 const showEditMonthlyIncome = ref(false);
+const monthLoads = ref(0);
 const showManageCategories = ref(false);
 const showDeleteCategoryConfirm = ref(false);
 const showEditCategoryDialog = ref(false);
@@ -644,16 +604,7 @@ function nextMonth(): void {
 }
 
 async function loadMonthData(): Promise<void> {
-  const normalizedYear = Number(activeYear.value);
-  const normalizedMonth = Number(activeMonth.value);
-
-  if (!Number.isFinite(normalizedYear) || !Number.isFinite(normalizedMonth)) {
-    budgetYear.value = null;
-    budgetMonth.value = null;
-    return;
-  }
-
-  const resolvedBudgetYear = await getBudgetYearByYear(normalizedYear);
+  const resolvedBudgetYear = await getBudgetYearByYear(activeYear.value);
   if (!resolvedBudgetYear) {
     budgetYear.value = null;
     budgetMonth.value = null;
@@ -661,7 +612,7 @@ async function loadMonthData(): Promise<void> {
   }
 
   budgetYear.value = resolvedBudgetYear;
-  const selectedMonthData = await getBudgetMonth(resolvedBudgetYear.id, normalizedMonth);
+  const selectedMonthData = await getBudgetMonth(resolvedBudgetYear.id, activeMonth.value);
   if (selectedMonthData) {
     budgetMonth.value = selectedMonthData;
     return;
@@ -676,128 +627,7 @@ async function loadMonthData(): Promise<void> {
     }
   }
 
-  if (!isRepairingYear) {
-    isRepairingYear = true;
-
-    try {
-      await repairMissingMonths(resolvedBudgetYear);
-      const repairedMonth = await getBudgetMonth(resolvedBudgetYear.id, activeMonth.value);
-      if (repairedMonth) {
-        budgetMonth.value = repairedMonth;
-        return;
-      }
-
-      for (let month = 1; month <= 12; month++) {
-        const monthData = await getBudgetMonth(resolvedBudgetYear.id, month);
-        if (monthData) {
-          setActivePeriod(resolvedBudgetYear.year, month);
-          budgetMonth.value = monthData;
-          return;
-        }
-      }
-    } finally {
-      isRepairingYear = false;
-    }
-  }
-
-  if (!isRebuildingYear) {
-    isRebuildingYear = true;
-
-    try {
-      const rebuilt = await createYearWithAllocations(
-        resolvedBudgetYear.monthlyIncome,
-        resolvedBudgetYear.year,
-        resolvedBudgetYear.currency,
-        resolvedBudgetYear.split,
-      );
-
-      budgetYear.value = rebuilt.budgetYear;
-
-      const rebuiltMonth = await getBudgetMonth(rebuilt.budgetYear.id, activeMonth.value);
-      if (rebuiltMonth) {
-        budgetMonth.value = rebuiltMonth;
-        return;
-      }
-
-      for (let month = 1; month <= 12; month++) {
-        const monthData = await getBudgetMonth(rebuilt.budgetYear.id, month);
-        if (monthData) {
-          setActivePeriod(rebuilt.budgetYear.year, month);
-          budgetMonth.value = monthData;
-          return;
-        }
-      }
-    } catch (error) {
-      console.error('Failed to rebuild budget year data', error);
-    } finally {
-      isRebuildingYear = false;
-    }
-  }
-
   budgetMonth.value = null;
-}
-
-async function repairMissingMonths(year: BudgetYear): Promise<void> {
-  if (!Number.isFinite(year.monthlyIncome) || year.monthlyIncome <= 0) {
-    console.error('Cannot repair budget year with invalid monthly income', year);
-    return;
-  }
-
-  const allocatedByGroup = allocateBudget(year.monthlyIncome, year.split);
-
-  for (let month = 1; month <= 12; month++) {
-    let existingMonth = await getBudgetMonth(year.id, month);
-
-    if (!existingMonth) {
-      try {
-        const createdMonth = await createBudgetMonth({
-          budgetYearId: year.id,
-          month,
-          year: year.year,
-          monthlyIncome: year.monthlyIncome,
-        });
-
-        existingMonth = {
-          ...createdMonth,
-          allocations: [],
-        };
-      } catch (error) {
-        console.warn('Failed to create missing month, retrying fetch', {
-          year: year.year,
-          month,
-          error,
-        });
-
-        existingMonth = await getBudgetMonth(year.id, month);
-      }
-    }
-
-    if (!existingMonth) {
-      continue;
-    }
-
-    for (const group of GROUP_ORDER) {
-      const hasAllocation = existingMonth.allocations.some((item) => item.group === group);
-      if (hasAllocation) {
-        continue;
-      }
-
-      try {
-        await createBudgetAllocation({
-          budgetMonthId: existingMonth.id,
-          group,
-          allocated: allocatedByGroup[group],
-        });
-      } catch (error) {
-        console.warn('Failed to create missing allocation, continuing', {
-          year: year.year,
-          month,
-          group,
-          error,
-        });
-      }
-    }
-  }
 }
 
 function openMonthlyMovement(action: MonthlyMovement): void {
@@ -864,6 +694,7 @@ async function saveMonthlyIncome(): Promise<void> {
 async function refreshMonthData(): Promise<void> {
   try {
     await loadMonthData();
+    monthLoads.value++;
   } catch (error) {
     console.error('Failed to load month data:', error);
   }
@@ -1544,29 +1375,6 @@ onMounted(async () => {
   border: 1px solid var(--p-input-border-color);
   border-radius: 10px;
   background: var(--p-content-background);
-}
-
-.recurring-expense-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.recurring-expense-details {
-  display: grid;
-  gap: 0.15rem;
-  overflow-wrap: anywhere;
-}
-
-.recurring-expense-details span {
-  color: var(--p-text-muted-color);
-  font-variant-numeric: tabular-nums;
-}
-
-.recurring-expense-row .p-button {
-  width: 2.75rem;
-  height: 2.75rem;
 }
 
 .expense-history-content {

@@ -30,6 +30,8 @@ export const {
   softDeleteCategoryAndReassign,
   getAllocationsByMonth,
   createYearWithAllocations,
+  getBudgetExtension,
+  fundBudgetYear,
   exportDatabase,
   importDatabase,
 } = indexedDbBudgetRepository;
@@ -39,7 +41,12 @@ export async function budgetExists(): Promise<boolean> {
 }
 
 export async function getActiveBudgetYear(): Promise<BudgetYear | null> {
-  return (await getBudgetYearByYear(new Date().getFullYear())) ?? (await getLatestBudgetYear());
+  const currentYear = new Date().getFullYear();
+  return (
+    (await getBudgetYearByYear(currentYear)) ??
+    (await getLatestBudgetYear(currentYear)) ??
+    (await getLatestBudgetYear())
+  );
 }
 
 export async function ensureBudgetForMovement(
@@ -73,4 +80,21 @@ export async function ensureBudgetForMovement(
     }
   }
   return { budget, month: { ...record, allocations } };
+}
+
+export async function extendBudget(
+  year: number,
+  input: { monthlyIncome: number; includeRecurring: boolean },
+): Promise<void> {
+  const extension = await getBudgetExtension(year);
+  if (!extension) throw new Error(`No budget to extend to ${year}`);
+
+  const { currency, split } = extension.source;
+  await fundBudgetYear({
+    year,
+    currency,
+    split,
+    monthlyIncome: input.monthlyIncome,
+    recurring: input.includeRecurring ? extension.recurring : [],
+  });
 }

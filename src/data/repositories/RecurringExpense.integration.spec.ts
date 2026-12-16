@@ -1,6 +1,4 @@
-import { closeDatabase } from '@/data/database/indexeddb';
 import type { BudgetMonth, BudgetYear, Expense } from '@/domain/entities';
-import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   addExpense,
@@ -10,21 +8,19 @@ import {
   createYearWithAllocations,
   deleteExpense,
   ensureBudgetForMovement,
+  getActiveBudgetYear,
   getBudgetMonth,
   getBudgetYearByYear,
   getExpensesByYear,
   updateExpense,
 } from './BudgetRepository';
+import { abortOnWrite, closeFakeDatabase, openFakeDatabase } from './testSupport';
 
 beforeEach(() => {
-  vi.stubGlobal('indexedDB', new IDBFactory());
-  vi.stubGlobal('IDBKeyRange', IDBKeyRange);
+  openFakeDatabase();
 });
 
-afterEach(async () => {
-  await closeDatabase();
-  vi.unstubAllGlobals();
-});
+afterEach(closeFakeDatabase);
 
 describe('recurring expense scope', () => {
   let budgetYear: BudgetYear;
@@ -92,16 +88,44 @@ describe('recurring expense scope', () => {
     await deleteExpense({ expenseId: (await occurrence(5))!.id, applyToFuture: false });
     expect(await spentByMonth()).toEqual(year(6_000, { 3: 8_500, 5: 0 }));
 
-    await updateExpense({
-      expenseId: january.id,
-      amount: 7_000,
-      description: 'Luz',
-      applyToFuture: true,
-    });
+    await editFrom(1, 7_000);
     expect(await spentByMonth()).toEqual(year(7_000, { 3: 8_500, 5: 0 }));
 
     await deleteExpense({ expenseId: january.id, applyToFuture: true });
     expect(await spentByMonth()).toEqual(year(0, { 3: 8_500 }));
+  });
+
+  async function editFrom(month: number, amount: number): Promise<void> {
+    await updateExpense({
+      expenseId: (await occurrence(month))!.id,
+      amount,
+      description: 'Luz',
+      applyToFuture: true,
+    });
+  }
+
+  it('keeps a single series when it is edited from a later month', async () => {
+    await editFrom(7, 7_500);
+
+    expect(await spentByMonth()).toEqual([...year(6_000).slice(0, 6), ...year(7_500).slice(6)]);
+    const expenses = await getExpensesByYear(budgetYear.id);
+    expect(new Set(expenses.map((expense) => expense.recurringRuleId))).toEqual(
+      new Set([january.recurringRuleId]),
+    );
+  });
+
+  it('reaches every following month when an earlier month is edited afterwards', async () => {
+    await editFrom(7, 7_500);
+    await editFrom(3, 8_000);
+
+    expect(await spentByMonth()).toEqual(year(8_000, { 1: 6_000, 2: 6_000 }));
+  });
+
+  it('ends every following month even if the series was edited in between', async () => {
+    await editFrom(7, 7_500);
+    await deleteExpense({ expenseId: (await occurrence(3))!.id, applyToFuture: true });
+
+    expect(await spentByMonth()).toEqual(year(0, { 1: 6_000, 2: 6_000 }));
   });
 });
 
@@ -119,6 +143,39 @@ describe('ensureBudgetForMovement with a real store', () => {
     expect(reused.budget.id).toBe(created.budget.id);
     expect(reused.month.id).toBe(created.month.id);
     expect((await getBudgetYearByYear(2026))?.id).toBe(budgetYear.id);
+  });
+
+  it('keeps the last past year active when only a movement created a later one', async () => {
+    const { budgetYear } = await createYearWithAllocations(100_000, 2026, 'EUR', split);
+    const { budget: later } = await ensureBudgetForMovement('2028-03-05', budgetYear);
+    vi.useFakeTimers({ now: new Date(2027, 0, 15, 12), toFake: ['Date'] });
+
+    try {
+      expect((await getActiveBudgetYear())?.id).toBe(budgetYear.id);
+      vi.setSystemTime(new Date(2025, 0, 15, 12));
+      expect((await getActiveBudgetYear())?.id).toBe(later.id);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaves no half-created year behind when saving it fails, so a retry is complete', async () => {
+    const { budgetYear } = await createYearWithAllocations(100_000, 2026, 'EUR', split);
+    const failure = await abortOnWrite(20);
+
+    await expect(ensureBudgetForMovement('2027-01-20', budgetYear)).rejects.toThrow();
+    failure.mockRestore();
+    expect(await getBudgetYearByYear(2027)).toBeNull();
+
+    const { budget } = await ensureBudgetForMovement('2027-01-20', budgetYear);
+    const december = await getBudgetMonth(budget.id, 12);
+    expect(december?.allocations).toHaveLength(3);
+  });
+
+  it('never returns a year that has no months', async () => {
+    await createBudgetYear({ monthlyIncome: 100_000, year: 2026, currency: 'EUR', split });
+
+    expect(await getBudgetYearByYear(2026)).toBeNull();
   });
 
   it('completes missing months and allocations without touching the existing ones', async () => {

@@ -1,14 +1,11 @@
 <template>
   <div class="recurring-scope">
-    <label class="recurring-scope-toggle">
-      <Checkbox
-        :model-value="scope.onlyMonth"
-        binary
-        :input-id="`${id}-only-month`"
-        @update:model-value="scope = { ...scope, onlyMonth: $event }"
-      />
-      <span>{{ t('transaction.onlyThisMonth') }}</span>
-    </label>
+    <CheckboxField
+      :id="`${id}-only-month`"
+      :model-value="scope.onlyMonth"
+      :label="t('transaction.onlyThisMonth')"
+      @update:model-value="scope = { ...scope, onlyMonth: $event }"
+    />
     <MonthField
       :id="`${id}-month`"
       :model-value="scope.period"
@@ -20,9 +17,9 @@
 </template>
 
 <script setup lang="ts">
+import CheckboxField from '@/shared/components/molecules/CheckboxField.vue';
 import MonthField from '@/shared/components/molecules/MonthField.vue';
 import type { Period } from '@/shared/utils/period';
-import Checkbox from 'primevue/checkbox';
 import { useI18n } from 'vue-i18n';
 
 export interface RecurringScope {
@@ -39,14 +36,5 @@ const { t } = useI18n();
 .recurring-scope {
   display: grid;
   gap: 0.65rem;
-}
-
-.recurring-scope-toggle {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  min-height: 2.75rem;
-  font-size: 0.85rem;
-  font-weight: 600;
 }
 </style>
