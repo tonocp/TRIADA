@@ -27,24 +27,33 @@
         show-allocated
       >
         <template #action>
-          <Button
-            id="edit-monthly-income"
-            :label="t('dashboard.editMonthlyIncome')"
-            icon="pi pi-pencil"
-            text
-            size="small"
-            class="edit-income-button"
-            @click="openEditMonthlyIncome"
-          />
+          <button
+            id="manage-recurring"
+            type="button"
+            class="primary-action-button monthly-movements-button"
+            aria-haspopup="dialog"
+            :aria-expanded="showMonthlyMovements"
+            @click="showMonthlyMovements = true"
+          >
+            <i class="pi pi-refresh" aria-hidden="true"></i>
+            {{ t('transaction.everyMonth') }}
+          </button>
         </template>
       </BudgetHero>
-      <OneOffIncomePanel
-        ref="incomePanel"
-        :month="budgetMonth"
-        :budget-year="budgetYear"
-        @changed="refreshMonthData"
-      />
     </div>
+    <MonthlyMovementsSheet
+      v-model:visible="showMonthlyMovements"
+      :monthly-income="formatCurrencyValue(budgetMonth?.monthlyIncome ?? 0)"
+      @select="openMonthlyMovement"
+    />
+    <OneOffIncomePanel
+      ref="incomePanel"
+      :month="budgetMonth"
+      :budget-year="budgetYear"
+      :period="activePeriod"
+      :month-label="sheetMonthLabel"
+      @changed="refreshMonthData"
+    />
 
     <div v-if="budgetMonth" class="groups-section">
       <GroupDisplay
@@ -65,6 +74,7 @@
     <ExpenseSheet
       v-model:visible="showExpenseSheet"
       :mode="sheetMode"
+      :recurring="recurringSheet"
       :expense="editingExpense"
       :categories-by-group="categoriesByGroup"
       :category-label="categoryLabel"
@@ -144,6 +154,7 @@
                 <Button
                   :data-testid="`delete-category-${category.id}`"
                   :label="t('dashboard.deleteCategory')"
+                  icon="pi pi-trash"
                   severity="danger"
                   text
                   size="small"
@@ -232,6 +243,7 @@
         <Button
           id="confirm-category-delete"
           :label="t('dashboard.deleteCategory')"
+          icon="pi pi-trash"
           severity="danger"
           :disabled="!canConfirmCategoryDelete"
           @click="confirmCategoryDelete"
@@ -253,7 +265,7 @@
           <div class="expense-history-content">
             <div class="expense-history-top-row">
               <span class="expense-history-amount">{{ formatCurrencyValue(expense.amount) }}</span>
-              <div class="expense-history-actions">
+              <div v-if="!expense.recurringRuleId" class="expense-history-actions">
                 <Button
                   icon="pi pi-pencil"
                   text
@@ -299,14 +311,15 @@
     <Dialog
       v-model:visible="showDeleteExpenseConfirm"
       modal
-      :header="t('dashboard.deleteExpense')"
+      :header="deleteExpenseLabel"
       :style="{ width: '90vw' }"
     >
       <p>{{ t('dashboard.confirmDeleteExpense') }}</p>
-      <div v-if="deletingExpenseIsRecurring" class="form-group recurring-toggle">
-        <Checkbox v-model="deleteApplyToFuture" binary input-id="delete-apply-future" />
-        <label for="delete-apply-future">{{ t('dashboard.applyToFutureMonths') }}</label>
-      </div>
+      <RecurringScopeFields
+        v-if="deletingExpenseIsRecurring"
+        id="recurring-end"
+        v-model="deleteScope"
+      />
       <template #footer>
         <Button
           :label="t('common.cancel')"
@@ -315,42 +328,80 @@
         />
         <Button
           id="confirm-expense-delete"
-          :label="t('dashboard.deleteExpense')"
+          :label="deleteExpenseLabel"
+          icon="pi pi-trash"
           severity="danger"
           @click="confirmExpenseDelete"
         />
       </template>
     </Dialog>
 
-    <Dialog
+    <TransactionSheet
       v-model:visible="showEditMonthlyIncome"
-      modal
-      :header="t('dashboard.editMonthlyIncome')"
-      :style="{ width: '90vw' }"
+      v-model:amount="editMonthlyIncome"
+      :title="t('dashboard.editMonthlyIncome')"
+      :month-label="sheetMonthLabel"
+      amount-id="monthly-income-edit-input"
+      submit-id="monthly-income-submit"
+      :submit-label="t('common.save')"
+      :can-submit="isMonthlyIncomeValid"
+      :busy="savingMonthlyIncome"
+      @submit="saveMonthlyIncome"
     >
-      <div class="expense-form">
-        <div class="form-group">
-          <label>{{ t('setup.monthlyIncome') }}</label>
-          <Input
-            v-model="editMonthlyIncome"
-            id="monthly-income-edit-input"
-            inputmode="decimal"
-            :placeholder="t('setup.incomePlaceholder')"
-            input-class="w-full"
-          />
-        </div>
-        <p class="help-text">{{ t('dashboard.editMonthlyIncomeScope') }}</p>
-      </div>
+      <MonthField
+        id="monthly-income-month"
+        v-model="monthlyIncomePeriod"
+        :label="t('transaction.effectiveDate')"
+        :hint="t('transaction.fromMonthHint')"
+      />
+    </TransactionSheet>
+
+    <Dialog
+      v-model:visible="showRecurringExpenses"
+      modal
+      :header="t('transaction.recurringExpenses')"
+      :style="{ width: 'min(90vw, 32rem)' }"
+    >
+      <p v-if="recurringExpenses.length === 0">{{ t('transaction.noRecurringExpenses') }}</p>
+      <ul v-else class="expense-history-list">
+        <li
+          v-for="expense in recurringExpenses"
+          :key="expense.id"
+          class="expense-history-item recurring-expense-row"
+          data-testid="recurring-expense"
+        >
+          <div class="recurring-expense-details">
+            <strong>{{ expense.description || expenseCategoryLabel(expense) }}</strong>
+            <span>{{ formatCurrencyValue(expense.amount) }}</span>
+          </div>
+          <div class="expense-history-actions">
+            <Button
+              icon="pi pi-pencil"
+              text
+              rounded
+              severity="secondary"
+              :aria-label="t('dashboard.editExpense')"
+              data-testid="edit-recurring-expense"
+              @click="startExpenseEdit(expense)"
+            />
+            <Button
+              icon="pi pi-trash"
+              text
+              rounded
+              severity="danger"
+              :aria-label="t('transaction.endRecurringExpense')"
+              data-testid="end-recurring-expense"
+              @click="askExpenseDelete(expense)"
+            />
+          </div>
+        </li>
+      </ul>
       <template #footer>
         <Button
-          :label="t('common.cancel')"
-          severity="secondary"
-          @click="showEditMonthlyIncome = false"
-        />
-        <Button
-          :label="t('common.save')"
-          :disabled="!isMonthlyIncomeValid"
-          @click="saveMonthlyIncome"
+          :label="t('transaction.newRecurringExpense')"
+          icon="pi pi-plus"
+          id="add-recurring-expense"
+          @click="openAddExpense(true)"
         />
       </template>
     </Dialog>
@@ -366,11 +417,12 @@ import {
   addExpense as createExpenseRecord,
   createYearWithAllocations,
   deleteExpense as deleteExpenseRecord,
+  ensureBudgetForMovement,
+  getActiveBudgetYear,
   getBudgetMonth,
   getBudgetYearByYear,
   getCategoriesByGroup,
   getExpensesByMonthAndGroup,
-  getLatestBudgetYear,
   softDeleteCategoryAndReassign,
   updateCategoryName as updateCategoryNameRecord,
   updateExpense as updateExpenseRecord,
@@ -391,12 +443,14 @@ import {
 } from '@/domain/entities';
 import { Input } from '@/shared/components/atoms';
 import { BudgetHero, GroupDisplay } from '@/shared/components/molecules';
+import MonthField from '@/shared/components/molecules/MonthField.vue';
+import TransactionSheet from '@/shared/components/molecules/TransactionSheet.vue';
 import { useCurrency } from '@/shared/composables/useCurrency';
 import { getIntlLocale, getLocale } from '@/shared/i18n';
 import { fromMinorUnits, isPositiveAmount, toMinorUnits } from '@/shared/utils/money';
+import { dateInPeriod, type Period } from '@/shared/utils/period';
 import { useSwipe } from '@vueuse/core';
 import Button from 'primevue/button';
-import Checkbox from 'primevue/checkbox';
 import DatePicker from 'primevue/datepicker';
 import Dialog from 'primevue/dialog';
 import RadioButton from 'primevue/radiobutton';
@@ -405,7 +459,11 @@ import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import ExpenseSheet, { type ExpenseSheetSubmit } from '../components/ExpenseSheet.vue';
+import MonthlyMovementsSheet, {
+  type MonthlyMovement,
+} from '../components/MonthlyMovementsSheet.vue';
 import OneOffIncomePanel from '../components/OneOffIncomePanel.vue';
+import RecurringScopeFields, { type RecurringScope } from '../components/RecurringScopeFields.vue';
 import { categoryLabeller } from '../utils/categoryLabel';
 
 const route = useRoute();
@@ -427,6 +485,10 @@ let isRebuildingYear = false;
 
 const swipeEl = ref<HTMLElement | null>(null);
 const showExpenseSheet = ref(false);
+const recurringSheet = ref(false);
+const showMonthlyMovements = ref(false);
+const showRecurringExpenses = ref(false);
+const recurringExpenses = ref<Expense[]>([]);
 const savingExpense = ref(false);
 const sheetMode = ref<'add' | 'edit'>('add');
 const editingExpense = ref<Expense | null>(null);
@@ -439,9 +501,18 @@ const showEditCategoryDialog = ref(false);
 const selectedHistoryGroup = ref<GroupType | null>(null);
 const selectedGroupExpenses = ref<Expense[]>([]);
 const expensePendingDelete = ref<Expense | null>(null);
-const deletingExpenseIsRecurring = ref(false);
-const deleteApplyToFuture = ref(true);
+const deleteScope = ref<RecurringScope>({ period: activePeriod.value, onlyMonth: false });
+const deletingExpenseIsRecurring = computed(() => !!expensePendingDelete.value?.recurringRuleId);
+const deleteExpenseLabel = computed(() =>
+  t(
+    deletingExpenseIsRecurring.value && !deleteScope.value.onlyMonth
+      ? 'transaction.endRecurringExpense'
+      : 'dashboard.deleteExpense',
+  ),
+);
 const editMonthlyIncome = ref('');
+const monthlyIncomePeriod = ref<Period>(activePeriod.value);
+const savingMonthlyIncome = ref(false);
 const managingGroup = ref<GroupType>('needs');
 const categoryPendingDelete = ref<Category | null>(null);
 const categoryPendingEdit = ref<Category | null>(null);
@@ -729,17 +800,23 @@ async function repairMissingMonths(year: BudgetYear): Promise<void> {
   }
 }
 
+function openMonthlyMovement(action: MonthlyMovement): void {
+  if (action === 'income') openEditMonthlyIncome();
+  else void openRecurringExpenses();
+}
+
 function openEditMonthlyIncome(): void {
   if (!budgetMonth.value) {
     return;
   }
 
   editMonthlyIncome.value = fromMinorUnits(budgetMonth.value.monthlyIncome);
+  monthlyIncomePeriod.value = activePeriod.value;
   showEditMonthlyIncome.value = true;
 }
 
 async function saveMonthlyIncome(): Promise<void> {
-  if (!budgetYear.value || !budgetMonth.value || !isMonthlyIncomeValid.value) {
+  if (savingMonthlyIncome.value || !isMonthlyIncomeValid.value) {
     return;
   }
 
@@ -748,12 +825,15 @@ async function saveMonthlyIncome(): Promise<void> {
     return;
   }
 
+  const date = dateInPeriod(monthlyIncomePeriod.value, 1);
+  savingMonthlyIncome.value = true;
   try {
+    const target = await ensureBudgetForMovement(date, budgetYear.value);
     await updateMonthlyIncomeFromMonth({
-      budgetYearId: budgetYear.value.id,
-      fromMonth: budgetMonth.value.month,
+      budgetYearId: target.budget.id,
+      fromMonth: target.month.month,
       monthlyIncome: amount,
-      split: budgetYear.value.split,
+      split: target.budget.split,
     });
 
     await refreshMonthData();
@@ -768,8 +848,7 @@ async function saveMonthlyIncome(): Promise<void> {
   } catch (error) {
     console.error('Failed to update monthly income from month', {
       error,
-      budgetYearId: budgetYear.value.id,
-      fromMonth: budgetMonth.value.month,
+      date,
     });
     toast.add({
       severity: 'error',
@@ -777,6 +856,8 @@ async function saveMonthlyIncome(): Promise<void> {
       detail: t('dashboard.monthlyIncomeUpdateError'),
       life: 3000,
     });
+  } finally {
+    savingMonthlyIncome.value = false;
   }
 }
 
@@ -853,19 +934,16 @@ async function handleExpenseSubmit(payload: ExpenseSheetSubmit): Promise<void> {
 }
 
 async function addExpense(payload: ExpenseSheetSubmit): Promise<void> {
-  if (!budgetMonth.value) {
-    return;
-  }
-
   try {
+    const target = await ensureBudgetForMovement(payload.date, budgetYear.value);
     await createExpenseRecord({
-      budgetMonthId: budgetMonth.value.id,
+      budgetMonthId: target.month.id,
       group: payload.group,
       categoryId: payload.categoryId,
       amount: payload.amount,
       description: payload.description,
       date: payload.date,
-      isRecurring: payload.isRecurring,
+      isRecurring: recurringSheet.value,
     });
 
     await refreshMonthData();
@@ -884,7 +962,7 @@ async function addExpense(payload: ExpenseSheetSubmit): Promise<void> {
   } catch (error) {
     console.error('Failed to add expense to allocation', {
       error,
-      budgetMonthId: budgetMonth.value.id,
+      date: payload.date,
       group: payload.group,
       categoryId: payload.categoryId,
     });
@@ -898,7 +976,9 @@ async function addExpense(payload: ExpenseSheetSubmit): Promise<void> {
   }
 }
 
-function openAddExpense(): void {
+function openAddExpense(recurring = false): void {
+  showRecurringExpenses.value = false;
+  recurringSheet.value = recurring;
   sheetMode.value = 'add';
   editingExpense.value = null;
   showExpenseSheet.value = true;
@@ -949,9 +1029,51 @@ async function refreshExpenseHistory(): Promise<void> {
 }
 
 function startExpenseEdit(expense: Expense): void {
+  showRecurringExpenses.value = false;
+  recurringSheet.value = expense.recurringRuleId !== null;
   sheetMode.value = 'edit';
   editingExpense.value = expense;
   showExpenseSheet.value = true;
+}
+
+async function getMonthExpenses(monthId: string): Promise<Expense[]> {
+  const expenses = await Promise.all(
+    groups.map((group) => getExpensesByMonthAndGroup(monthId, group)),
+  );
+  return expenses.flat();
+}
+
+async function openRecurringExpenses(): Promise<void> {
+  const id = budgetMonth.value?.id;
+  if (!id) return;
+  try {
+    const expenses = await getMonthExpenses(id);
+    if (budgetMonth.value?.id !== id) return;
+    recurringExpenses.value = expenses.filter((expense) => expense.recurringRuleId !== null);
+    showRecurringExpenses.value = true;
+  } catch (error) {
+    console.error('Failed to load recurring expenses', { id, error });
+    toast.add({ severity: 'error', summary: t('dashboard.expenseHistoryError'), life: 3000 });
+  }
+}
+
+async function resolveOccurrence(
+  expense: Expense,
+  { year, month }: Period,
+): Promise<Expense | undefined> {
+  if (expense.recurringRuleId === null) return expense;
+  const loaded = budgetMonth.value;
+  if (loaded?.id === expense.budgetMonthId && loaded.year === year && loaded.month === month) {
+    return expense;
+  }
+  const budget = await getBudgetYearByYear(year);
+  const target = budget && (await getBudgetMonth(budget.id, month));
+  if (target) {
+    const expenses = await getMonthExpenses(target.id);
+    const matched = expenses.find((item) => item.recurringRuleId === expense.recurringRuleId);
+    if (matched) return matched;
+  }
+  toast.add({ severity: 'error', summary: t('transaction.noRecurringExpenseOnDate'), life: 3000 });
 }
 
 async function saveExpenseEdit(payload: ExpenseSheetSubmit): Promise<void> {
@@ -961,17 +1083,19 @@ async function saveExpenseEdit(payload: ExpenseSheetSubmit): Promise<void> {
   }
 
   try {
+    const occurrence = await resolveOccurrence(target, payload.scope.period);
+    if (!occurrence) return;
     await updateExpenseRecord({
-      expenseId: target.id,
+      expenseId: occurrence.id,
       amount: payload.amount,
       description: payload.description,
       group: payload.group,
       categoryId: payload.categoryId,
-      applyToFuture: target.recurringRuleId !== null ? payload.applyToFuture : false,
+      applyToFuture: recurringSheet.value && !payload.scope.onlyMonth,
     });
 
     await refreshMonthData();
-    await refreshExpenseHistory();
+    if (showExpenseHistory.value) await refreshExpenseHistory();
 
     showExpenseSheet.value = false;
     toast.add({
@@ -992,9 +1116,9 @@ async function saveExpenseEdit(payload: ExpenseSheetSubmit): Promise<void> {
 }
 
 function askExpenseDelete(expense: Expense): void {
+  showRecurringExpenses.value = false;
   expensePendingDelete.value = expense;
-  deletingExpenseIsRecurring.value = expense.recurringRuleId !== null;
-  deleteApplyToFuture.value = true;
+  deleteScope.value = { period: activePeriod.value, onlyMonth: false };
   showDeleteExpenseConfirm.value = true;
 }
 
@@ -1006,17 +1130,18 @@ async function confirmExpenseDelete(): Promise<void> {
   const targetExpense = expensePendingDelete.value;
 
   try {
+    const occurrence = await resolveOccurrence(targetExpense, deleteScope.value.period);
+    if (!occurrence) return;
     await deleteExpenseRecord({
-      expenseId: targetExpense.id,
-      applyToFuture: deletingExpenseIsRecurring.value ? deleteApplyToFuture.value : false,
+      expenseId: occurrence.id,
+      applyToFuture: deletingExpenseIsRecurring.value && !deleteScope.value.onlyMonth,
     });
 
     await refreshMonthData();
-    await refreshExpenseHistory();
+    if (showExpenseHistory.value) await refreshExpenseHistory();
 
     showDeleteExpenseConfirm.value = false;
     expensePendingDelete.value = null;
-    deletingExpenseIsRecurring.value = false;
 
     toast.add({
       severity: 'success',
@@ -1042,7 +1167,7 @@ async function loadData(): Promise<void> {
   try {
     await initDatabase();
 
-    const year = await getLatestBudgetYear();
+    const year = await getActiveBudgetYear();
     if (!year) {
       void router.replace({ name: 'setup' });
       return;
@@ -1263,7 +1388,7 @@ useSwipe(swipeEl, {
 
 async function consumeAddIntent(): Promise<void> {
   const action = route.query.action;
-  if ((action !== 'add' && action !== 'add-income') || !budgetMonth.value) {
+  if (action !== 'add' && action !== 'add-income') {
     return;
   }
 
@@ -1324,8 +1449,13 @@ onMounted(async () => {
   margin-bottom: 1.5rem;
 }
 
-.edit-income-button {
-  color: var(--t-accent);
+.monthly-movements-button {
+  flex: none;
+  min-height: 2.75rem;
+  gap: 0.4rem;
+  padding: 0.35rem 0.7rem;
+  font-size: 0.82rem;
+  font-weight: 700;
 }
 
 .groups-section {
@@ -1342,11 +1472,6 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-}
-
-.recurring-toggle {
-  flex-direction: row;
-  align-items: center;
 }
 
 .form-group label {
@@ -1419,6 +1544,29 @@ onMounted(async () => {
   border: 1px solid var(--p-input-border-color);
   border-radius: 10px;
   background: var(--p-content-background);
+}
+
+.recurring-expense-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.recurring-expense-details {
+  display: grid;
+  gap: 0.15rem;
+  overflow-wrap: anywhere;
+}
+
+.recurring-expense-details span {
+  color: var(--p-text-muted-color);
+  font-variant-numeric: tabular-nums;
+}
+
+.recurring-expense-row .p-button {
+  width: 2.75rem;
+  height: 2.75rem;
 }
 
 .expense-history-content {

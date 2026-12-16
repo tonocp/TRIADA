@@ -1,4 +1,5 @@
 import type { BudgetSplit } from './BudgetSplit';
+import { isCalendarDate } from './CalendarDate';
 import { GROUP_ORDER } from './Group';
 
 export interface OneOffIncome {
@@ -14,28 +15,18 @@ type OneOffIncomeFields = Pick<OneOffIncome, 'date' | 'amount' | 'description'>;
 
 export type SaveOneOffIncomeInput = OneOffIncomeFields & { id?: string; split?: BudgetSplit };
 
-export function isIncomeDate(date: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
-  const parsed = new Date(`${date}T00:00:00Z`);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
-}
-
 export function isValidOneOffIncomeFields(fields: {
   [Key in keyof OneOffIncomeFields]: unknown;
 }): fields is OneOffIncomeFields {
   return (
     typeof fields.date === 'string' &&
-    isIncomeDate(fields.date) &&
+    isCalendarDate(fields.date) &&
     typeof fields.amount === 'number' &&
     Number.isSafeInteger(fields.amount) &&
     fields.amount > 0 &&
     typeof fields.description === 'string' &&
     !!fields.description.trim()
   );
-}
-
-export function incomePeriod(date: string): { year: number; month: number } {
-  return { year: Number(date.slice(0, 4)), month: Number(date.slice(5, 7)) };
 }
 
 export function splitOneOffIncome(amount: number, split: BudgetSplit): BudgetSplit {

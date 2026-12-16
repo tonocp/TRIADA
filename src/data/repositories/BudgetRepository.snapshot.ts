@@ -1,4 +1,4 @@
-import { incomePeriod, isBudgetSplit, isValidOneOffIncomeFields } from '@/domain/entities';
+import { isBudgetSplit, isValidOneOffIncomeFields, periodOfDate } from '@/domain/entities';
 
 export const BUDGET_EXPORT_FORMAT = 'triada-db-export';
 export const BUDGET_EXPORT_SCHEMA_VERSION = 1;
@@ -109,7 +109,7 @@ export function assertValidBudgetDatabaseSnapshot(
       const income = row as Record<string, unknown>;
       const month = months.get(income.budgetMonthId);
       const fields = { date: income.date, amount: income.amount, description: income.description };
-      const period = isValidOneOffIncomeFields(fields) && incomePeriod(fields.date);
+      const period = isValidOneOffIncomeFields(fields) && periodOfDate(fields.date);
       if (
         typeof income.id !== 'string' ||
         !income.id ||

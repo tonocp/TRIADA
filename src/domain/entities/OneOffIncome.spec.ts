@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  incomePeriod,
-  isValidOneOffIncomeFields,
-  oneOffIncomeShares,
-  type OneOffIncome,
-} from './OneOffIncome';
+import { isValidOneOffIncomeFields, oneOffIncomeShares, type OneOffIncome } from './OneOffIncome';
 
 const entry = (amount: number, split: OneOffIncome['split']): OneOffIncome => ({
   id: String(amount),
@@ -30,10 +25,6 @@ describe('one-off income domain helpers', () => {
     ]) {
       expect(isValidOneOffIncomeFields({ ...valid, ...invalid })).toBe(false);
     }
-  });
-
-  it('derives the budget period from an ISO date', () => {
-    expect(incomePeriod('2026-07-01')).toEqual({ year: 2026, month: 7 });
   });
 
   it('adds the per-group shares of every income', () => {

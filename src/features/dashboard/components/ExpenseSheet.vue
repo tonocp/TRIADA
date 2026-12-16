@@ -3,7 +3,7 @@
     v-model:visible="visible"
     v-model:amount="amount"
     class="expense-sheet"
-    :title="labels.title"
+    :title="title"
     :month-label="monthLabel"
     amount-id="expense-amount"
     submit-id="expense-submit"
@@ -15,90 +15,101 @@
     <TransactionField
       id="expense-description"
       v-model="description"
-      :label="t('dashboard.description')"
+      :label="t('transaction.concept')"
       :hint="t('common.optional')"
-      :placeholder="t('dashboard.descriptionPlaceholder')"
+      :placeholder="t('transaction.conceptPlaceholder')"
     />
     <TransactionField
       v-if="mode === 'add'"
       id="expense-date"
       v-model="date"
-      :label="t('transaction.date')"
+      :label="t(recurring ? 'transaction.effectiveDate' : 'transaction.date')"
       type="date"
-      :min="dateBounds.min"
-      :max="dateBounds.max"
       required
     />
-    <p v-if="!isDateValid" class="expense-date-error" role="alert">
-      {{ t('transaction.dateOutsideMonth') }}
-    </p>
-    <div class="transaction-field">
-      <span class="transaction-label">{{ t('dashboard.category') }}</span>
-      <div class="expense-chip-row expense-chip-groups" data-testid="expense-group-selector">
-        <button
-          v-for="g in groups"
-          :key="`group-${g}`"
-          type="button"
-          class="expense-chip"
-          :class="{ 'expense-chip--on': group === g }"
-          :aria-label="t(`groups.${g}`)"
-          :aria-pressed="group === g"
-          :data-group="g"
-          @click="group = g"
+    <RecurringScopeFields v-else-if="recurring" id="expense-scope" v-model="scope" />
+    <div class="transaction-field" @keydown.esc="dismissCategoryOptions">
+      <span id="expense-category-label" class="transaction-label">{{
+        t('dashboard.category')
+      }}</span>
+      <button
+        id="expense-category"
+        ref="categoryTrigger"
+        type="button"
+        class="transaction-input expense-category-trigger"
+        aria-labelledby="expense-category-label expense-category-value"
+        aria-controls="expense-category-options"
+        :aria-expanded="showCategoryOptions"
+        @click="toggleCategoryOptions"
+      >
+        <span id="expense-category-value">{{
+          selectedCategory ? categoryLabel(selectedCategory) : t('dashboard.selectCategory')
+        }}</span>
+        <i
+          :class="showCategoryOptions ? 'pi pi-chevron-up' : 'pi pi-chevron-down'"
+          aria-hidden="true"
+        ></i>
+      </button>
+      <div
+        v-show="showCategoryOptions"
+        id="expense-category-options"
+        ref="categoryOptions"
+        class="expense-category-options"
+      >
+        <section
+          v-for="group in groups"
+          :key="group"
+          class="expense-category-group"
+          :data-group="group"
+          :aria-labelledby="`expense-category-${group}-heading`"
         >
-          {{ t(`transaction.shortGroups.${g}`) }}
-        </button>
+          <h3 :id="`expense-category-${group}-heading`">{{ t(`groups.${group}`) }}</h3>
+          <div class="expense-category-choices">
+            <button
+              v-for="category in categoriesByGroup[group]"
+              :key="category.id"
+              type="button"
+              class="expense-category-choice"
+              :data-category-id="category.id"
+              :aria-pressed="category.id === categoryId"
+              @click="selectCategory(category.id)"
+            >
+              <i v-if="category.id === categoryId" class="pi pi-check" aria-hidden="true"></i>
+              {{ categoryLabel(category) }}
+            </button>
+          </div>
+        </section>
       </div>
-      <div class="expense-chip-row" data-testid="expense-category-list">
-        <button
-          v-for="category in categoriesForGroup"
-          :key="`cat-${category.id}`"
-          type="button"
-          class="expense-chip"
-          :class="{ 'expense-chip--on': categoryId === category.id }"
-          :aria-pressed="categoryId === category.id"
-          :data-group="group || undefined"
-          @click="categoryId = category.id"
-        >
-          {{ categoryLabel(category) }}
-        </button>
-        <button
-          type="button"
-          data-testid="open-manage-categories"
-          class="expense-chip expense-chip--ghost"
-          @click="$emit('manage-categories', group)"
-        >
-          <i class="pi pi-cog" aria-hidden="true"></i> {{ t('dashboard.manageCategories') }}
-        </button>
-      </div>
+      <button
+        type="button"
+        data-testid="open-manage-categories"
+        class="manage-expense-categories"
+        @click="$emit('manage-categories', selectedCategory?.group ?? '')"
+      >
+        <i class="pi pi-cog" aria-hidden="true"></i> {{ t('dashboard.manageCategories') }}
+      </button>
     </div>
-
-    <label v-if="showRecurringToggle" class="expense-sheet-toggle">
-      <Checkbox v-model="recurringFlag" binary input-id="expense-recurring" />
-      <span>{{ labels.recurring }}</span>
-    </label>
   </TransactionSheet>
 </template>
 
 <script setup lang="ts">
 import type { Category, CategoryId, Expense, GroupType } from '@/domain/entities';
-import { GROUP_ORDER } from '@/domain/entities';
+import { GROUP_ORDER, isCalendarDate } from '@/domain/entities';
 import TransactionField from '@/shared/components/molecules/TransactionField.vue';
 import TransactionSheet from '@/shared/components/molecules/TransactionSheet.vue';
 import { fromMinorUnits, isPositiveAmount, toMinorUnits } from '@/shared/utils/money';
-import { dateInPeriod, defaultDateInPeriod, type Period } from '@/shared/utils/period';
-import Checkbox from 'primevue/checkbox';
-import { computed, ref, watch } from 'vue';
+import { defaultDateInPeriod, type Period } from '@/shared/utils/period';
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import RecurringScopeFields, { type RecurringScope } from './RecurringScopeFields.vue';
 
 export interface ExpenseSheetSubmit {
   group: GroupType;
   categoryId: CategoryId;
   amount: number;
   description: string;
-  date?: string;
-  isRecurring: boolean;
-  applyToFuture: boolean;
+  date: string;
+  scope: RecurringScope;
 }
 
 const visible = defineModel<boolean>('visible', { required: true });
@@ -107,9 +118,10 @@ const props = defineProps<{
   categoriesByGroup: Record<GroupType, Category[]>;
   categoryLabel: (category: Category) => string;
   expense?: Expense | null;
-  monthLabel?: string;
+  monthLabel: string;
   period: Period;
   busy?: boolean;
+  recurring?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -124,150 +136,167 @@ const groups = GROUP_ORDER;
 const amount = ref('');
 const description = ref('');
 const date = ref('');
-const group = ref<GroupType | ''>('');
+const scope = ref<RecurringScope>({ period: props.period, onlyMonth: false });
 const categoryId = ref<CategoryId | ''>('');
-const recurringFlag = ref(false);
-
-const labels = computed(() =>
-  props.mode === 'edit'
-    ? {
-        title: t('dashboard.editExpense'),
-        recurring: t('dashboard.applyToFutureMonths'),
-      }
-    : {
-        title: t('dashboard.newExpense'),
-        recurring: t('dashboard.recurringExpense'),
-      },
+const showCategoryOptions = ref(false);
+const categoryTrigger = useTemplateRef('categoryTrigger');
+const categoryOptions = useTemplateRef('categoryOptions');
+const selectedCategory = computed(() =>
+  groups
+    .flatMap((group) => props.categoriesByGroup[group])
+    .find((category) => category.id === categoryId.value),
 );
 
-const categoriesForGroup = computed<Category[]>(() =>
-  group.value === '' ? [] : props.categoriesByGroup[group.value],
-);
-
-const showRecurringToggle = computed(
-  () => props.mode === 'add' || props.expense?.recurringRuleId != null,
-);
-
-const dateBounds = computed(() => ({
-  min: dateInPeriod(props.period, 1),
-  max: dateInPeriod(props.period, 31),
-}));
-
-const isDateValid = computed(
-  () =>
-    props.mode === 'edit' ||
-    (date.value >= dateBounds.value.min && date.value <= dateBounds.value.max),
-);
+const title = computed(() => {
+  if (props.mode === 'edit') return t('dashboard.editExpense');
+  return t(props.recurring ? 'transaction.newRecurringExpense' : 'dashboard.newExpense');
+});
 
 const isValid = computed(
-  () => isPositiveAmount(amount.value) && categoryId.value !== '' && isDateValid.value,
+  () =>
+    isPositiveAmount(amount.value) &&
+    !!selectedCategory.value &&
+    (props.mode === 'edit' || isCalendarDate(date.value)),
 );
 
-function firstCategoryId(forGroup: GroupType): CategoryId | '' {
-  return props.categoriesByGroup[forGroup][0]?.id ?? '';
-}
-
 function reset(): void {
+  showCategoryOptions.value = false;
+  date.value = defaultDateInPeriod(props.period);
+  scope.value = { period: props.period, onlyMonth: false };
   if (props.mode === 'edit' && props.expense) {
     amount.value = fromMinorUnits(props.expense.amount);
     description.value = props.expense.description;
-    group.value = props.expense.group;
     categoryId.value = props.expense.categoryId;
-    recurringFlag.value = props.expense.recurringRuleId != null;
     return;
   }
 
-  group.value = 'needs';
-  categoryId.value = firstCategoryId('needs');
+  categoryId.value = props.categoriesByGroup.needs[0]?.id ?? '';
   amount.value = '';
   description.value = '';
-  date.value = defaultDateInPeriod(props.period);
-  recurringFlag.value = false;
 }
 
 watch(visible, (isVisible) => {
   if (isVisible) reset();
 });
 
-watch(group, (nextGroup) => {
-  if (nextGroup === '') {
-    return;
+async function toggleCategoryOptions(): Promise<void> {
+  showCategoryOptions.value = !showCategoryOptions.value;
+  if (showCategoryOptions.value) {
+    await nextTick();
+    categoryOptions.value?.scrollIntoView({ block: 'nearest' });
   }
-  const owns = props.categoriesByGroup[nextGroup].some((c) => c.id === categoryId.value);
-  if (!owns) {
-    categoryId.value = firstCategoryId(nextGroup);
-  }
-});
+}
+
+async function closeCategoryOptions(): Promise<void> {
+  showCategoryOptions.value = false;
+  await nextTick();
+  categoryTrigger.value?.focus();
+}
+
+function dismissCategoryOptions(event: KeyboardEvent): void {
+  if (!showCategoryOptions.value) return;
+  event.stopPropagation();
+  void closeCategoryOptions();
+}
+
+function selectCategory(id: CategoryId): void {
+  categoryId.value = id;
+  void closeCategoryOptions();
+}
 
 function submit(): void {
-  if (group.value === '' || categoryId.value === '') {
-    return;
-  }
+  const category = selectedCategory.value;
+  if (!category) return;
   emit('submit', {
-    group: group.value,
-    categoryId: categoryId.value,
+    group: category.group,
+    categoryId: category.id,
     amount: toMinorUnits(amount.value),
     description: description.value.trim(),
-    date: props.mode === 'add' ? date.value : undefined,
-    isRecurring: props.mode === 'add' && recurringFlag.value,
-    applyToFuture: props.mode === 'edit' && recurringFlag.value,
+    date: date.value,
+    scope: scope.value,
   });
 }
 </script>
 
 <style scoped>
-.expense-date-error {
-  margin: 0;
-}
-
-.expense-chip-row {
+.expense-category-trigger {
   display: flex;
-  gap: 0.4rem;
-  overflow-x: auto;
-  padding: 2px 3px 4px 2px;
-}
-
-.expense-chip-groups {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.expense-chip-groups .expense-chip {
-  padding-inline: 0.2rem;
-}
-
-.expense-chip {
-  flex: none;
-  white-space: nowrap;
-  font: inherit;
-  font-size: 0.78rem;
-  font-weight: 600;
-  padding: 0.4rem 0.7rem;
-  border: 1.5px solid var(--t-border);
-  border-radius: var(--t-r-pill);
-  background: var(--t-surface);
-  color: var(--t-ink-muted);
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  text-align: start;
   cursor: pointer;
 }
 
-.expense-chip--on {
-  background: var(--group-tint, var(--t-needs-tint));
-  color: var(--t-ink);
-  font-weight: 700;
-  box-shadow: var(--t-shadow-hard-sm);
+.expense-category-trigger span,
+.expense-category-choice {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
-.expense-chip--ghost {
-  border-style: dashed;
-  color: var(--t-ink-faint);
+.expense-category-trigger i {
+  color: var(--t-accent);
+  font-size: 0.8rem;
 }
 
-.expense-sheet-toggle {
-  display: flex;
-  align-items: center;
+.expense-category-options {
+  display: grid;
   gap: 0.6rem;
+  padding: 0.75rem;
+  border: 1.5px solid var(--t-border);
+  border-radius: var(--t-r-sm);
+  background: var(--t-surface);
+}
+
+.expense-category-group + .expense-category-group {
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--t-hairline);
+}
+
+.expense-category-group h3 {
+  margin: 0 0 0.35rem;
+  font-size: 0.78rem;
+  color: var(--t-ink-muted);
+}
+
+.expense-category-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.expense-category-choice {
+  max-width: 100%;
+  min-height: 2.25rem;
+  border: 1px solid var(--t-border);
+  border-radius: var(--t-r-pill);
+  padding: 0.3rem 0.65rem;
+  background: var(--t-surface);
+  color: var(--t-ink);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.expense-category-choice[aria-pressed='true'] {
+  background: var(--group-tint);
+  font-weight: 700;
+}
+
+.expense-category-choice:focus-visible {
+  outline: 2px solid var(--t-accent);
+  outline-offset: 1px;
+}
+
+.manage-expense-categories {
+  justify-self: start;
+  font: inherit;
   font-size: 0.85rem;
   font-weight: 600;
-  padding: 0.5rem 0;
+  padding: 0.45rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--t-accent);
+  cursor: pointer;
 }
 </style>

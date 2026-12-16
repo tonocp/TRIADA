@@ -106,7 +106,7 @@
 </template>
 
 <script setup lang="ts">
-import { getLatestBudgetYear, updateBudgetSplitForYear } from '@/data/repositories';
+import { getActiveBudgetYear, updateBudgetSplitForYear } from '@/data/repositories';
 import {
   DEFAULT_GROUP_SPLIT,
   GROUP_ORDER,
@@ -151,7 +151,7 @@ const canSaveSplit = computed(
 );
 
 onMounted(async () => {
-  budgetYear.value = await getLatestBudgetYear();
+  budgetYear.value = await getActiveBudgetYear();
   if (budgetYear.value) {
     splitDraft.value = { ...budgetYear.value.split };
   }

@@ -119,11 +119,11 @@
 <script setup lang="ts">
 import { initDatabase } from '@/data/database';
 import {
+  getActiveBudgetYear,
   getBudgetMonth,
   getBudgetYearByYear,
   getCategoriesByGroup,
   getExpensesByYear,
-  getLatestBudgetYear,
 } from '@/data/repositories';
 import { GROUP_ORDER, type Category, type CategoryId, type Expense } from '@/domain/entities';
 import { AppBanner, BudgetHero, GroupDisplay } from '@/shared/components/molecules';
@@ -259,8 +259,8 @@ async function loadCategories(): Promise<void> {
 onMounted(async () => {
   await initDatabase();
 
-  const latestYear = await getLatestBudgetYear();
-  activeYear.value = resolveRouteYear(latestYear?.year ?? activeYear.value);
+  const budgetYear = await getActiveBudgetYear();
+  activeYear.value = resolveRouteYear(budgetYear?.year ?? activeYear.value);
 
   await Promise.all([loadCategories(), loadYearSummary(activeYear.value)]);
 });

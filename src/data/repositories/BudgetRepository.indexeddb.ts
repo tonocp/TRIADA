@@ -32,13 +32,13 @@ import {
   GROUP_ORDER,
   allocateBudget,
   compareGroups,
-  incomePeriod,
   isBudgetSplit,
   isDefaultCategoryId,
   isValidCategoryForGroup,
   isValidOneOffIncomeFields,
   oneOffIncomeShares,
   parseBudgetSplit,
+  periodOfDate,
   type GroupType,
 } from '@/domain/entities';
 import type { SupportedCurrency } from '@/shared/composables/useCurrency';
@@ -730,7 +730,7 @@ export const indexedDbBudgetRepository: BudgetRepository = {
     ) {
       throw new Error('Invalid one-off income');
     }
-    const period = incomePeriod(input.date);
+    const period = periodOfDate(input.date);
     const year = await indexedDbBudgetRepository.getBudgetYearByYear(period.year);
     const month = year && (await findBudgetMonthRow(year.id, period.month));
     if (!year || !month) throw new Error('No budget for one-off income date');

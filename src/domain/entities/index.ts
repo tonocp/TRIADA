@@ -2,6 +2,7 @@ export * from './BudgetAllocation';
 export * from './BudgetMonth';
 export * from './BudgetSplit';
 export * from './BudgetYear';
+export * from './CalendarDate';
 export * from './Category';
 export * from './Expense';
 export * from './Group';

@@ -14,7 +14,7 @@
       <button
         id="bottom-nav-add"
         type="button"
-        class="bottom-nav-fab"
+        class="primary-action-button bottom-nav-fab"
         :aria-label="t('nav.addMovement')"
         aria-haspopup="menu"
         :aria-expanded="addMenuOpen"
@@ -56,8 +56,12 @@ const route = useRoute();
 const addMenu = useTemplateRef('addMenu');
 const addMenuOpen = ref(false);
 const addActions = computed(() => [
-  { label: t('dashboard.addExpense'), icon: 'pi pi-minus', command: () => goAdd('add') },
-  { label: t('oneOffIncome.add'), icon: 'pi pi-plus', command: () => goAdd('add-income') },
+  { label: t('transaction.logExpense'), icon: 'pi pi-minus', command: () => goAdd('add') },
+  {
+    label: t('transaction.logIncome'),
+    icon: 'pi pi-plus',
+    command: () => goAdd('add-income'),
+  },
 ]);
 
 function targetPeriod(): { year: string; month: string } {
@@ -153,15 +157,6 @@ function goAdd(action: 'add' | 'add-income'): void {
 .bottom-nav-fab {
   width: 3.4rem;
   height: 3.4rem;
-  border-radius: var(--t-r-lg);
-  border: 1.5px solid var(--t-border);
-  background: var(--t-accent);
-  color: var(--t-accent-contrast);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: var(--t-shadow-hard);
-  cursor: pointer;
   transform: translateY(-0.5rem);
 }
 

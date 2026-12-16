@@ -1,6 +1,6 @@
 <template>
   <section
-    v-if="month.oneOffIncomes?.length"
+    v-if="month?.oneOffIncomes?.length"
     class="income-panel"
     :aria-label="t('oneOffIncome.title')"
   >
@@ -44,7 +44,7 @@
     v-model:visible="showEditor"
     v-model:amount="amount"
     :title="t(editingId ? 'oneOffIncome.edit' : 'oneOffIncome.new')"
-    :month-label="editorMonthLabel"
+    :month-label="monthLabel"
     amount-id="one-off-amount"
     submit-id="save-one-off-income"
     :submit-label="t('oneOffIncome.save')"
@@ -55,12 +55,18 @@
     <TransactionField
       id="one-off-description"
       v-model="description"
-      :label="t('oneOffIncome.description')"
+      :label="t('transaction.concept')"
+      :hint="t('common.required')"
+      :placeholder="t('transaction.conceptPlaceholder')"
+      required
     />
-    <TransactionField id="one-off-date" v-model="date" :label="t('transaction.date')" type="date" />
-    <p v-if="validDate && !loadingBudget && !targetSplit" class="income-period-error" role="alert">
-      {{ t('oneOffIncome.noBudget') }}
-    </p>
+    <TransactionField
+      id="one-off-date"
+      v-model="date"
+      :label="t('transaction.date')"
+      type="date"
+      required
+    />
     <section class="income-split" aria-labelledby="one-off-split-title">
       <div class="income-split-heading">
         <h3 id="one-off-split-title">{{ t('oneOffIncome.split') }}</h3>
@@ -109,6 +115,7 @@
       <Button
         id="confirm-delete-one-off-income"
         :label="t('oneOffIncome.delete')"
+        icon="pi pi-trash"
         severity="danger"
         :loading="busy"
         @click="remove"
@@ -120,16 +127,17 @@
 <script setup lang="ts">
 import {
   deleteOneOffIncome,
-  getBudgetMonth,
+  ensureBudgetForMovement,
+  getActiveBudgetYear,
   getBudgetYearByYear,
   saveOneOffIncome,
 } from '@/data/repositories';
 import {
   DEFAULT_GROUP_SPLIT,
   GROUP_ORDER,
-  incomePeriod,
-  isIncomeDate,
+  isCalendarDate,
   isValidBudgetSplit,
+  periodOfDate,
   splitOneOffIncome,
   totalOneOffIncome,
   type BudgetMonth,
@@ -143,14 +151,19 @@ import TransactionSheet from '@/shared/components/molecules/TransactionSheet.vue
 import { useCurrency } from '@/shared/composables/useCurrency';
 import { getIntlLocale, getLocale } from '@/shared/i18n';
 import { fromMinorUnits, isPositiveAmount, toMinorUnits } from '@/shared/utils/money';
-import { defaultDateInPeriod } from '@/shared/utils/period';
+import { defaultDateInPeriod, type Period } from '@/shared/utils/period';
 import Button from 'primevue/button';
 import Dialog from 'primevue/dialog';
 import { useToast } from 'primevue/usetoast';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-const props = defineProps<{ month: BudgetMonth; budgetYear: BudgetYear }>();
+const props = defineProps<{
+  month: BudgetMonth | null;
+  budgetYear: BudgetYear | null;
+  period: Period;
+  monthLabel: string;
+}>();
 const emit = defineEmits<{ changed: [] }>();
 defineExpose({ openEditor });
 const { t } = useI18n();
@@ -169,17 +182,7 @@ const date = ref('');
 const custom = ref(false);
 const customSplit = ref<BudgetSplit>({ ...DEFAULT_GROUP_SPLIT });
 const targetSplit = ref<BudgetSplit>();
-const loadingBudget = ref(false);
-const validDate = computed(() => isIncomeDate(date.value));
-const editorMonthLabel = computed(() =>
-  validDate.value
-    ? new Intl.DateTimeFormat(getIntlLocale(getLocale()), {
-        month: 'long',
-        year: 'numeric',
-        timeZone: 'UTC',
-      }).format(new Date(`${date.value}T00:00:00Z`))
-    : undefined,
-);
+const validDate = computed(() => isCalendarDate(date.value));
 const minorAmount = computed(() => toMinorUnits(amount.value));
 const appliedSplit = computed(() => (custom.value ? customSplit.value : targetSplit.value));
 const preview = computed(() => {
@@ -194,21 +197,18 @@ const preview = computed(() => {
 const canSave = computed(
   () =>
     !busy.value &&
-    !loadingBudget.value &&
     validDate.value &&
     !!targetSplit.value &&
     !!description.value.trim() &&
     !!preview.value,
 );
 
-const datePeriod = computed(() => (validDate.value ? date.value.slice(0, 7) : ''));
+const dateYear = computed(() => (validDate.value ? periodOfDate(date.value).year : undefined));
 
-watch([showEditor, datePeriod], async ([visible, period], _, onCleanup) => {
+watch([showEditor, dateYear], async ([visible, year], _, onCleanup) => {
   targetSplit.value = undefined;
-  loadingBudget.value = false;
-  if (!visible || !period) return;
-  const { year, month } = incomePeriod(date.value);
-  if (year === props.month.year && month === props.month.month) {
+  if (!visible || year === undefined) return;
+  if (year === props.budgetYear?.year) {
     targetSplit.value = props.budgetYear.split;
     return;
   }
@@ -216,17 +216,13 @@ watch([showEditor, datePeriod], async ([visible, period], _, onCleanup) => {
   onCleanup(() => {
     stale = true;
   });
-  loadingBudget.value = true;
   try {
     const budget =
-      year === props.budgetYear.year ? props.budgetYear : await getBudgetYearByYear(year);
-    if (budget && (await getBudgetMonth(budget.id, month)) && !stale)
-      targetSplit.value = budget.split;
+      (await getBudgetYearByYear(year)) ?? props.budgetYear ?? (await getActiveBudgetYear());
+    if (!stale) targetSplit.value = budget?.split ?? DEFAULT_GROUP_SPLIT;
   } catch (error) {
-    console.error('Failed to load budget for one-off income', { year, month, error });
+    console.error('Failed to load budget for one-off income', { year, error });
     if (!stale) notifyError('oneOffIncome.loadError');
-  } finally {
-    if (!stale) loadingBudget.value = false;
   }
 });
 
@@ -234,9 +230,9 @@ function openEditor(entry?: OneOffIncome): void {
   editingId.value = entry?.id;
   description.value = entry?.description ?? '';
   amount.value = entry ? fromMinorUnits(entry.amount) : '';
-  date.value = entry?.date ?? defaultDateInPeriod(props.month);
+  date.value = entry?.date ?? defaultDateInPeriod(props.period);
   custom.value = !!entry;
-  customSplit.value = { ...(entry?.split ?? props.budgetYear.split) };
+  customSplit.value = { ...(entry?.split ?? props.budgetYear?.split ?? DEFAULT_GROUP_SPLIT) };
   showEditor.value = true;
 }
 
@@ -258,16 +254,20 @@ function notifyError(key: string): void {
 }
 
 async function save(): Promise<void> {
+  if (!canSave.value) return;
   busy.value = true;
+  const movement = {
+    id: editingId.value,
+    amount: minorAmount.value,
+    date: date.value,
+    description: description.value,
+    split: appliedSplit.value,
+  };
   try {
-    await saveOneOffIncome({
-      id: editingId.value,
-      amount: minorAmount.value,
-      date: date.value,
-      description: description.value,
-      split: appliedSplit.value,
-    });
+    await ensureBudgetForMovement(movement.date, props.budgetYear);
+    await saveOneOffIncome(movement);
     showEditor.value = false;
+    toast.add({ severity: 'success', summary: t('transaction.incomeSaved'), life: 3000 });
     emit('changed');
   } catch (error) {
     console.error('Failed to save one-off income', {
@@ -349,7 +349,6 @@ async function remove(): Promise<void> {
   margin: 0;
   font-size: 0.9rem;
 }
-.income-period-error,
 .income-preview,
 .income-preview dd {
   margin: 0;
