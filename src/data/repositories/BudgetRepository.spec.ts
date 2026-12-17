@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const indexedDbRepositoryMock = {
   getLatestBudgetYear: vi.fn(),
   getBudgetYearByYear: vi.fn(),
+  ensureBudgetYear: vi.fn(),
   createBudgetMonth: vi.fn(),
   getBudgetMonth: vi.fn(),
   createBudgetAllocation: vi.fn(),
@@ -12,7 +13,7 @@ const indexedDbRepositoryMock = {
   findRecurringOccurrence: vi.fn(),
   endRecurringSeries: vi.fn(),
   updateMonthlyIncomeFromMonth: vi.fn(),
-  updateBudgetSplitForYear: vi.fn(),
+  updateBudgetSplitFromCurrentMonth: vi.fn(),
   getExpensesByMonthAndGroup: vi.fn(),
   getExpensesByYear: vi.fn(),
   getCategoriesByGroup: vi.fn(),
@@ -21,8 +22,6 @@ const indexedDbRepositoryMock = {
   softDeleteCategoryAndReassign: vi.fn(),
   getAllocationsByMonth: vi.fn(),
   createYearWithAllocations: vi.fn(),
-  getBudgetExtension: vi.fn(),
-  fundBudgetYear: vi.fn(),
   exportDatabase: vi.fn(),
   importDatabase: vi.fn(),
   clearDatabase: vi.fn(),
@@ -31,7 +30,7 @@ const indexedDbRepositoryMock = {
 describe('data/repositories BudgetRepository facade', () => {
   beforeEach(() => {
     vi.resetModules();
-    vi.clearAllMocks();
+    vi.resetAllMocks();
 
     vi.doMock('./BudgetRepository.indexeddb', () => ({
       indexedDbBudgetRepository: indexedDbRepositoryMock,
@@ -73,11 +72,10 @@ describe('data/repositories BudgetRepository facade', () => {
 
     it('prefers the latest year up to the current one over a later year', async () => {
       vi.useFakeTimers({ now: new Date(2026, 5, 15, 12) });
-      indexedDbRepositoryMock.getLatestBudgetYear.mockImplementation(async (maxYear?: number) =>
-        maxYear === 2026 ? { id: 'current', year: 2026 } : { id: 'later', year: 2027 },
-      );
+      indexedDbRepositoryMock.ensureBudgetYear.mockResolvedValue({ id: 'current', year: 2026 });
       const { getActiveBudgetYear } = await import('./BudgetRepository');
       expect(await getActiveBudgetYear()).toEqual({ id: 'current', year: 2026 });
+      expect(indexedDbRepositoryMock.ensureBudgetYear).toHaveBeenCalledWith(2026);
     });
 
     it('uses a later year when there is nothing earlier', async () => {
@@ -103,20 +101,20 @@ describe('data/repositories BudgetRepository facade', () => {
     const allocation = { group: 'needs', allocated: 50_000, spent: 1000 };
     const month = { id: 'month', monthlyIncome: 100_000, allocations: [allocation] };
 
-    it('uses the current budget settings to start a new year with no regular income', async () => {
-      indexedDbRepositoryMock.getBudgetYearByYear.mockResolvedValue(null);
+    it('uses the reference settings for movements before the budget was started', async () => {
+      indexedDbRepositoryMock.ensureBudgetYear.mockResolvedValue(null);
       indexedDbRepositoryMock.createYearWithAllocations.mockResolvedValue({
         budgetYear: { id: 'new' },
         months: [null, month],
       });
       const { ensureBudgetForMovement } = await import('./BudgetRepository');
-      expect(await ensureBudgetForMovement('2027-02-15', budget)).toEqual({
+      expect(await ensureBudgetForMovement('2025-02-15', budget)).toEqual({
         budget: { id: 'new' },
         month,
       });
       expect(indexedDbRepositoryMock.createYearWithAllocations).toHaveBeenCalledWith(
         0,
-        2027,
+        2025,
         'USD',
         split,
       );
@@ -131,26 +129,26 @@ describe('data/repositories BudgetRepository facade', () => {
         currency: 'EUR',
         split: { needs: 100, wants: 0, savings: 0 },
       };
-      indexedDbRepositoryMock.getBudgetYearByYear.mockResolvedValue(null);
-      indexedDbRepositoryMock.getLatestBudgetYear.mockImplementation(async (maxYear?: number) =>
-        maxYear === year ? active : later,
+      indexedDbRepositoryMock.ensureBudgetYear.mockImplementation(async (candidate: number) =>
+        candidate === year ? active : null,
       );
+      indexedDbRepositoryMock.getLatestBudgetYear.mockResolvedValue(later);
       indexedDbRepositoryMock.createYearWithAllocations.mockResolvedValue({
         budgetYear: { id: 'new' },
         months: [month],
       });
       const { ensureBudgetForMovement } = await import('./BudgetRepository');
-      await ensureBudgetForMovement(`${year + 1}-01-15`, null);
+      await ensureBudgetForMovement(`${year - 1}-01-15`, null);
       expect(indexedDbRepositoryMock.createYearWithAllocations).toHaveBeenCalledWith(
         0,
-        year + 1,
+        year - 1,
         'USD',
         split,
       );
     });
 
     it('can start a budget when no period has saved settings', async () => {
-      indexedDbRepositoryMock.getBudgetYearByYear.mockResolvedValue(null);
+      indexedDbRepositoryMock.ensureBudgetYear.mockResolvedValue(null);
       indexedDbRepositoryMock.getLatestBudgetYear.mockResolvedValue(null);
       indexedDbRepositoryMock.createYearWithAllocations.mockResolvedValue({
         budgetYear: { id: 'new' },
@@ -171,7 +169,7 @@ describe('data/repositories BudgetRepository facade', () => {
         ...month,
         allocations: [allocation, { group: 'wants' }, { group: 'savings' }],
       };
-      indexedDbRepositoryMock.getBudgetYearByYear.mockResolvedValue(budget);
+      indexedDbRepositoryMock.ensureBudgetYear.mockResolvedValue(budget);
       indexedDbRepositoryMock.getBudgetMonth.mockResolvedValue(complete);
       const { ensureBudgetForMovement } = await import('./BudgetRepository');
       expect(await ensureBudgetForMovement('2026-02-15', null)).toEqual({
@@ -182,7 +180,7 @@ describe('data/repositories BudgetRepository facade', () => {
     });
 
     it('fills only the missing allocations for a partially populated month', async () => {
-      indexedDbRepositoryMock.getBudgetYearByYear.mockResolvedValue(budget);
+      indexedDbRepositoryMock.ensureBudgetYear.mockResolvedValue(budget);
       indexedDbRepositoryMock.getBudgetMonth.mockResolvedValue(month);
       indexedDbRepositoryMock.createBudgetAllocation.mockImplementation(async (input) => ({
         ...input,
@@ -197,7 +195,7 @@ describe('data/repositories BudgetRepository facade', () => {
     });
 
     it('adds a missing month to the existing year', async () => {
-      indexedDbRepositoryMock.getBudgetYearByYear.mockResolvedValue(budget);
+      indexedDbRepositoryMock.ensureBudgetYear.mockResolvedValue(budget);
       indexedDbRepositoryMock.getBudgetMonth.mockResolvedValue(null);
       indexedDbRepositoryMock.createBudgetMonth.mockResolvedValue({ ...month, allocations: [] });
       const { ensureBudgetForMovement } = await import('./BudgetRepository');

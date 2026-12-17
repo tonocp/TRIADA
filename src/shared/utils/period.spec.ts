@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { currentPeriod, dateInPeriod, defaultDateInPeriod } from './period';
+import { comparePeriods, currentPeriod, dateInPeriod, defaultDateInPeriod } from './period';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -44,5 +44,13 @@ describe('defaultDateInPeriod', () => {
     expect(defaultDateInPeriod({ year: 2026, month: 6 })).toBe('2026-06-15');
     expect(defaultDateInPeriod({ year: 2026, month: 5 })).toBe('2026-05-01');
     expect(defaultDateInPeriod({ year: 2025, month: 6 })).toBe('2025-06-01');
+  });
+});
+
+describe('comparePeriods', () => {
+  it('should order periods by year first and then by month', () => {
+    expect(comparePeriods({ year: 2025, month: 12 }, { year: 2026, month: 1 })).toBeLessThan(0);
+    expect(comparePeriods({ year: 2026, month: 3 }, { year: 2026, month: 2 })).toBeGreaterThan(0);
+    expect(comparePeriods({ year: 2026, month: 3 }, { year: 2026, month: 3 })).toBe(0);
   });
 });

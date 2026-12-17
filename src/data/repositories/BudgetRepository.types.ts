@@ -1,6 +1,5 @@
 import type {
   BudgetAllocation,
-  BudgetExtension,
   BudgetMonth,
   BudgetSplit,
   BudgetYear,
@@ -14,11 +13,9 @@ import type {
   EndRecurringSeriesInput,
   Expense,
   FindRecurringOccurrenceInput,
-  FundBudgetYearInput,
   GroupType,
   OneOffIncome,
   SaveOneOffIncomeInput,
-  UpdateBudgetSplitInput,
   UpdateCategoryNameInput,
   UpdateExpenseInput,
   UpdateMonthlyIncomeFromMonthInput,
@@ -29,6 +26,7 @@ import type { BudgetDatabaseSnapshot } from './BudgetRepository.snapshot';
 export interface BudgetRepository {
   getLatestBudgetYear(maxYear?: number): Promise<BudgetYear | null>;
   getBudgetYearByYear(year: number): Promise<BudgetYear | null>;
+  ensureBudgetYear(year: number): Promise<BudgetYear | null>;
   createBudgetMonth(input: CreateBudgetMonthInput): Promise<BudgetMonth>;
   getBudgetMonth(budgetYearId: string, month: number): Promise<BudgetMonth | null>;
   saveOneOffIncome(input: SaveOneOffIncomeInput): Promise<OneOffIncome>;
@@ -40,7 +38,7 @@ export interface BudgetRepository {
   findRecurringOccurrence(input: FindRecurringOccurrenceInput): Promise<Expense | null>;
   endRecurringSeries(input: EndRecurringSeriesInput): Promise<boolean>;
   updateMonthlyIncomeFromMonth(input: UpdateMonthlyIncomeFromMonthInput): Promise<void>;
-  updateBudgetSplitForYear(input: UpdateBudgetSplitInput): Promise<void>;
+  updateBudgetSplitFromCurrentMonth(split: BudgetSplit): Promise<void>;
   getExpensesByMonthAndGroup(budgetMonthId: string, group: GroupType): Promise<Expense[]>;
   getExpensesByYear(budgetYearId: string): Promise<Expense[]>;
   getCategoriesByGroup(
@@ -61,8 +59,6 @@ export interface BudgetRepository {
     currency: SupportedCurrency,
     split?: BudgetSplit,
   ): Promise<{ budgetYear: BudgetYear; months: BudgetMonth[] }>;
-  getBudgetExtension(year: number): Promise<BudgetExtension | null>;
-  fundBudgetYear(input: FundBudgetYearInput): Promise<void>;
   exportDatabase(): Promise<BudgetDatabaseSnapshot>;
   importDatabase(snapshot: unknown): Promise<void>;
   clearDatabase(): Promise<void>;

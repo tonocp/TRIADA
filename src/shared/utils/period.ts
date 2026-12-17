@@ -3,6 +3,10 @@ export interface Period {
   month: number;
 }
 
+export function comparePeriods(left: Period, right: Period): number {
+  return left.year - right.year || left.month - right.month;
+}
+
 export function currentPeriod(): Period {
   const now = new Date();
   return { year: now.getFullYear(), month: now.getMonth() + 1 };

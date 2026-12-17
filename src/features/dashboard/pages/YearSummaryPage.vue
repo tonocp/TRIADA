@@ -22,13 +22,6 @@
       />
     </section>
 
-    <ExtendBudgetPanel
-      :year="activeYear"
-      :needed="!loading && !hasError && summary.plannedIncome === 0"
-      :exists="hasBudget"
-      @extended="loadYearSummary(activeYear)"
-    />
-
     <AppBanner
       v-if="reminderDue"
       class="year-summary-backup"
@@ -48,7 +41,11 @@
       <p>{{ t('dashboard.yearSummaryLoadError') }}</p>
     </div>
 
-    <template v-else-if="hasBudget">
+    <div v-else-if="!hasBudget" class="year-summary-state">
+      <p>{{ t('dashboard.noBudgetForYear', { year: activeYear }) }}</p>
+    </div>
+
+    <template v-else>
       <section class="budget-summary">
         <BudgetHero
           :label="
@@ -126,9 +123,9 @@
 <script setup lang="ts">
 import { initDatabase } from '@/data/database';
 import {
+  ensureBudgetYear,
   getActiveBudgetYear,
   getBudgetMonth,
-  getBudgetYearByYear,
   getCategoriesByGroup,
   getExpensesByYear,
 } from '@/data/repositories';
@@ -140,7 +137,6 @@ import Button from 'primevue/button';
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import ExtendBudgetPanel from '../components/ExtendBudgetPanel.vue';
 import SpendTrend, { type TrendRow } from '../components/SpendTrend.vue';
 import TopCategories, { type TopCategoryEntry } from '../components/TopCategories.vue';
 import { categoryLabeller } from '../utils/categoryLabel';
@@ -220,7 +216,8 @@ async function loadYearSummary(year: number): Promise<void> {
   hasError.value = false;
 
   try {
-    const budgetYear = await getBudgetYearByYear(year);
+    const budgetYear = await ensureBudgetYear(year);
+    if (year !== activeYear.value) return;
     if (!budgetYear) {
       summary.value = buildYearSummary([], year);
       yearExpenses.value = [];
@@ -233,13 +230,14 @@ async function loadYearSummary(year: number): Promise<void> {
       ),
       getExpensesByYear(budgetYear.id),
     ]);
+    if (year !== activeYear.value) return;
     summary.value = buildYearSummary(months, year);
     yearExpenses.value = expenses;
   } catch (error) {
     console.error('Failed to load annual summary', { error, year });
-    hasError.value = true;
+    if (year === activeYear.value) hasError.value = true;
   } finally {
-    loading.value = false;
+    if (year === activeYear.value) loading.value = false;
   }
 }
 

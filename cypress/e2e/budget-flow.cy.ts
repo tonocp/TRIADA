@@ -588,7 +588,7 @@ describe('Budget flow', () => {
     navTo('Año');
     cy.get('.year-label').should('have.text', '2026');
     navTo('Ajustes');
-    cy.contains('Se aplica a los 12 meses de 2026.').should('be.visible');
+    cy.contains('Se aplica desde este mes').should('be.visible');
     goToMonth();
     cy.get('.budget-hero-income').should('contain.text', '1.000,00');
 
@@ -600,7 +600,7 @@ describe('Budget flow', () => {
     cy.contains('[data-testid="one-off-income-list"] li', 'Ingreso fuera del año').should('be.visible');
   });
 
-  it('should create next year from the current income and recurring expenses', () => {
+  it('continues the same budget into later years without setup', () => {
     cy.viewport(320, 700);
     freezeMidJune();
     createBudget('1000');
@@ -608,27 +608,16 @@ describe('Budget flow', () => {
     addRecurringExpense('60', 'Luz', '2026-06-30');
     navTo('Año');
     cy.get('.year-label').should('have.text', '2026');
-    cy.get('#extend-budget').should('not.exist');
 
     cy.get('#year-summary-previous-year').click();
-    cy.contains('.extend-budget', 'No hay presupuesto para 2025').should('be.visible');
-    cy.get('#extend-budget').should('not.exist');
+    cy.contains('.year-summary-state', 'No hay presupuesto para 2025').should('be.visible');
     cy.get('#year-summary-next-year').click();
     cy.get('.budget-summary').should('be.visible');
-    cy.get('.extend-budget').should('not.exist');
 
     cy.get('#year-summary-next-year').click();
-    cy.contains('.extend-budget', 'No hay presupuesto para 2027').should('be.visible');
-    cy.get('.budget-summary, .group-display, .month-card, .insights-empty').should('not.exist');
-    cy.contains('#extend-budget', 'Crear presupuesto de 2027').click();
-    cy.get('#extend-budget-income').should('have.value', '1000.00');
-    expectEdgeToEdgeTransactionSheet();
-    cy.get('#extend-budget-income').clear().type('1200');
-    cy.get('#extend-budget-submit').click();
-    cy.get('.transaction-sheet').should('not.exist');
-    cy.get('#extend-budget').should('not.exist');
+    cy.get('.year-label').should('have.text', '2027');
     cy.get('.month-card-income').should('have.length', 12).each(($income) => {
-      expect($income.text()).to.contain('1.200,00');
+      expect($income.text()).to.contain('1.000,00');
     });
 
     cy.get('[data-testid="year-month-card-2"]').click();
@@ -638,18 +627,30 @@ describe('Budget flow', () => {
     expectMonthSpent(5, '0,00 €');
 
     cy.visit('/month?year=2028&month=1');
-    cy.contains('.extend-budget', 'No hay presupuesto para 2028').should('be.visible');
-    cy.contains('No hay presupuesto para el mes y año seleccionados').should('not.exist');
-    cy.contains('#extend-budget', 'Crear presupuesto de 2028').click();
-    cy.get('#extend-budget-income').should('have.value', '1200.00');
-    cy.get('#extend-budget-recurring').click();
-    cy.get('#extend-budget-submit').click();
-    cy.get('.budget-hero-income').should('contain.text', '1.200,00');
-    cy.get('.budget-summary .triad-ring-value').should('have.text', '0,00 €');
-    cy.get('#extend-budget').should('not.exist');
+    cy.get('.budget-hero-income').should('contain.text', '1.000,00');
+    cy.get('.budget-summary .triad-ring-value').should('have.text', '60,00 €');
   });
 
-  it('should stop offering to complete a year once a later month has income', () => {
+  it('applies the settings split from this month across existing years', () => {
+    freezeMidJune();
+    createBudget('1000');
+    cy.get('#year-summary-next-year').click();
+    cy.get('.month-card-income').should('have.length', 12);
+    navTo('Ajustes');
+    cy.contains('Se aplica desde este mes').should('be.visible');
+    setSplit({ needs: '60', wants: '20' });
+    cy.get('#settings-split-save').click().should('be.disabled');
+
+    const allocation = '.group-display[data-group="needs"] .amount-cell:first-child .amount-value';
+    cy.visit('/month?year=2026&month=5');
+    cy.get(allocation).should('have.text', '500,00 €');
+    cy.visit('/month?year=2026&month=6');
+    cy.get(allocation).should('have.text', '600,00 €');
+    cy.visit('/month?year=2027&month=1');
+    cy.get(allocation).should('have.text', '600,00 €');
+  });
+
+  it('changes the continued monthly income without touching earlier months', () => {
     freezeMidJune();
     createBudget('1000');
     openAddExpense();
@@ -658,13 +659,15 @@ describe('Budget flow', () => {
     submitAddExpense();
 
     cy.visit('/month?year=2027&month=1');
-    cy.contains('#extend-budget', 'Completar presupuesto de 2027').should('be.visible');
+    cy.get('.budget-hero-income').should('contain.text', '1.000,00');
     openEditMonthlyIncome();
     cy.get('#monthly-income-edit-input').clear().type('1200');
     pickMonth('monthly-income-month', 'Mar');
     cy.get('#monthly-income-submit').click();
     cy.get('.transaction-sheet').should('not.exist');
-    cy.get('.extend-budget').should('not.exist');
+    cy.get('.budget-hero-income').should('contain.text', '1.000,00');
+    cy.visit('/month?year=2027&month=3');
+    cy.get('.budget-hero-income').should('contain.text', '1.200,00');
   });
 
   it('should add an expense from the FAB and persist it after reload', () => {
@@ -874,9 +877,8 @@ describe('Budget flow', () => {
     expectMonthSpent(11, '60,00 €');
     expectMonthSpent(12, '85,00 €');
     cy.visit('/month?year=2027&month=1');
-    cy.get('#extend-budget').click();
-    cy.get('#extend-budget-income').should('be.visible');
-    cy.get('#extend-budget-recurring').should('not.exist');
+    cy.get('.budget-hero-income').should('contain.text', '1.000,00');
+    cy.get('.budget-summary .triad-ring-value').should('have.text', '0,00 €');
   });
 
   it('should reach later months of a recurring expense after its amount changed', () => {

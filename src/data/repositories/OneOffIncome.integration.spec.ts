@@ -10,6 +10,7 @@ describe('one-off income', () => {
   });
 
   afterEach(async () => {
+    vi.useRealTimers();
     await closeDatabase();
     vi.unstubAllGlobals();
   });
@@ -30,10 +31,8 @@ describe('one-off income', () => {
       ],
     });
 
-    await repository.updateBudgetSplitForYear({
-      budgetYearId: budgetYear.id,
-      split: { needs: 60, wants: 20, savings: 20 },
-    });
+    vi.useFakeTimers({ now: new Date(2026, 5, 1, 12), toFake: ['Date'] });
+    await repository.updateBudgetSplitFromCurrentMonth({ needs: 60, wants: 20, savings: 20 });
     expect((await readMonth(6))?.allocations[0]?.allocated).toBe(130_501);
 
     const updated = await repository.saveOneOffIncome({
