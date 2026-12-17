@@ -18,7 +18,8 @@ Demo: <https://triada-tcp.netlify.app>
 
 Construido con Vue 3 + TypeScript + Vite + Pinia + PrimeVue.
 
-Notas de arquitectura y convenciones en [`AGENTS.md`](./AGENTS.md).
+Documentación de producto, dominio, arquitectura y decisiones en
+[`docs/`](./docs/README.md); convenciones de trabajo en [`AGENTS.md`](./AGENTS.md).
 
 ## Desarrollo
 
