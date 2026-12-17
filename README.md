@@ -1,4 +1,4 @@
-# Triada
+# TRIADA
 
 Presupuesto anual personal con la regla 50/30/20: repartir los ingresos entre
 necesidades (50 %), deseos (30 %) y ahorro (20 %), y seguir cómo va cada mes.

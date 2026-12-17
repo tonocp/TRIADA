@@ -1,15 +1,15 @@
 export default {
   app: {
-    name: 'Triada',
-    welcome: 'Welcome to Triada',
+    name: 'TRIADA',
+    welcome: "Welcome to @:{'app.name'}",
     createBudgetSubtitle: 'Create your yearly budget in under 60 seconds',
     storageError: {
       title: 'Storage unavailable',
-      body: "Triada keeps your budget on this device and needs the browser's local storage. Enable it, close other Triada tabs or leave private browsing, then reload the page.",
+      body: "@:{'app.name'} keeps your budget on this device and needs the browser's local storage. Enable it, close other @:{'app.name'} tabs or leave private browsing, then reload the page.",
     },
   },
   setup: {
-    title: 'Welcome to Triada',
+    title: "Welcome to @:{'app.name'}",
     subtitle: 'Create your yearly budget in under 60 seconds',
     monthlyIncome: 'Monthly Net Income',
     incomePlaceholder: '0.00',
@@ -202,7 +202,7 @@ export default {
     clearDataSubmit: 'Erase everything',
     clearDataError: 'Could not erase the data.',
     dataCleared: 'Data erased',
-    about: 'Triada · your data stays on this device only',
+    about: "@:{'app.name'} · your data stays on this device only",
   },
   nav: {
     addMovement: 'Add transaction',
@@ -214,6 +214,9 @@ export default {
   pwa: {
     updateAvailable: 'A new version is available.',
     reload: 'Reload',
+    installAvailable: "Install @:{'app.name'} for quicker access.",
+    installInSafari: "To install @:{'app.name'}, tap Share and choose “Add to Home Screen”.",
+    install: 'Install',
   },
   common: {
     cancel: 'Cancel',

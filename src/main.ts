@@ -15,6 +15,7 @@ import './assets/tokens.css';
 import { initDatabase } from './data/database';
 import { budgetExists } from './data/repositories';
 import router from './router';
+import { createPwaInstall } from './shared/composables/usePwaInstall';
 import { getLocale, i18n, onLocaleChange } from './shared/i18n';
 import { getPrimeVueLocale } from './shared/i18n/primevueLocale';
 
@@ -58,8 +59,9 @@ function renderStorageError(): void {
 
 async function bootstrap(): Promise<void> {
   const dbReady = initDatabase();
+  const install = createPwaInstall(window);
 
-  const app = createApp(App);
+  const app = createApp(App, { install });
   app.use(createPinia());
   app.use(router);
   app.use(i18n);
@@ -107,6 +109,7 @@ async function bootstrap(): Promise<void> {
   try {
     await dbReady;
   } catch {
+    install.stop();
     renderStorageError();
     return;
   }
