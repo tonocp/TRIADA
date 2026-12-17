@@ -318,7 +318,7 @@ onMounted(async () => {
 }
 
 .groups-section {
-  margin-bottom: 1rem;
+  margin-bottom: 1.75rem;
 }
 
 .insights-section {

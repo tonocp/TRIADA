@@ -826,6 +826,59 @@ describe('Budget flow', () => {
     expectMonthSpent(10, '60,00 €');
   });
 
+  it('should end a recurring expense from a month it no longer has', () => {
+    freezeMidJune();
+    createBudget('1000');
+    goToMonth();
+    addRecurringExpense('60', 'Luz', '2026-06-01');
+
+    openRecurringExpenses();
+    cy.get('[data-testid="end-recurring-expense"]').click();
+    cy.get('#recurring-end-only-month').check({ force: true });
+    pickMonth('recurring-end-month', 'Sep');
+    cy.get('#confirm-expense-delete').click();
+    cy.get('.p-dialog').should('not.exist');
+
+    openRecurringExpenses();
+    cy.get('[data-testid="end-recurring-expense"]').click();
+    pickMonth('recurring-end-month', 'Sep');
+    cy.get('#confirm-expense-delete').click();
+    cy.get('.p-dialog').should('not.exist');
+
+    expectMonthSpent(8, '60,00 €');
+    expectMonthSpent(9, '0,00 €');
+    expectMonthSpent(10, '0,00 €');
+    expectMonthSpent(12, '0,00 €');
+  });
+
+  it('should end a recurring expense from a month changed on its own', () => {
+    freezeMidJune();
+    createBudget('1000');
+    goToMonth();
+    addRecurringExpense('60', 'Luz', '2026-06-01');
+
+    openRecurringExpenses();
+    cy.get('[data-testid="edit-recurring-expense"]').click();
+    cy.get('#expense-amount').clear().type('85');
+    cy.get('#expense-scope-only-month').check({ force: true });
+    pickMonth('expense-scope-month', 'Dic');
+    submitAddExpense();
+
+    openRecurringExpenses();
+    cy.get('[data-testid="end-recurring-expense"]').click();
+    pickMonth('recurring-end-month', 'Dic');
+    cy.get('#confirm-expense-delete').click();
+    cy.contains('.p-toast', 'Gasto eliminado').should('be.visible');
+    cy.get('.p-dialog').should('not.exist');
+
+    expectMonthSpent(11, '60,00 €');
+    expectMonthSpent(12, '85,00 €');
+    cy.visit('/month?year=2027&month=1');
+    cy.get('#extend-budget').click();
+    cy.get('#extend-budget-income').should('be.visible');
+    cy.get('#extend-budget-recurring').should('not.exist');
+  });
+
   it('should reach later months of a recurring expense after its amount changed', () => {
     freezeMidJune();
     createBudget('1000');
@@ -1219,13 +1272,15 @@ describe('Budget flow', () => {
       });
     });
 
+    cy.contains('Aún no has guardado ninguna copia').should('be.visible');
     cy.get('#settings-export').click();
 
     cy.then(() => {
       expect(createObjectUrlCallCount).to.eq(1);
       expect(downloadClickCallCount).to.eq(1);
     });
-    cy.contains('Respaldo exportado correctamente.').should('be.visible');
+    cy.contains('Copia guardada').should('be.visible');
+    cy.contains('Última copia: hoy').should('be.visible');
 
     const snapshot = buildImportSnapshot();
 
@@ -1238,12 +1293,99 @@ describe('Budget flow', () => {
       { force: true },
     );
 
-    cy.contains('.p-dialog:visible', 'reemplazara toda tu base de datos').should('be.visible');
+    cy.contains('.p-dialog:visible', 'Se sustituirán todos tus datos').should('be.visible');
     cy.get('#settings-import-confirm').click();
 
-    cy.contains('Respaldo importado correctamente.').should('be.visible');
+    cy.contains('Copia restaurada').should('be.visible');
     cy.url().should('include', '/year');
     cy.contains('900,00 €').should('be.visible');
     cy.contains('1.000,00 €').should('not.exist');
+  });
+
+  it('should erase all data from settings and start over from setup', () => {
+    createBudget('1000');
+    goToMonth();
+    addRecurringExpense('60', 'Luz', '2026-06-10');
+    navTo('Ajustes');
+
+    cy.get('#settings-clear').click();
+    cy.contains('.p-dialog:visible', 'No se puede deshacer').contains('button', 'Cancelar').click();
+    cy.get('.p-dialog').should('not.exist');
+    cy.url().should('include', '/settings');
+
+    cy.window().then((win) => {
+      cy.stub(win.HTMLAnchorElement.prototype, 'click').as('download');
+    });
+    cy.get('#settings-clear').click();
+    cy.get('#settings-clear-backup').click();
+    cy.get('@download').should('have.been.calledOnce');
+    cy.contains('Copia guardada').should('be.visible');
+    cy.get('#settings-clear-confirm').click();
+    cy.url().should('include', '/setup');
+    cy.contains('Datos borrados').should('be.visible');
+    cy.visit('/month');
+    cy.url().should('include', '/setup');
+
+    createBudget('2000');
+    cy.contains('24.000,00 €').should('be.visible');
+    goToMonth();
+    cy.get('.budget-summary .triad-ring-value').should('have.text', '0,00 €');
+  });
+
+  it('should keep navigating when the database stops responding', () => {
+    createBudget('1000');
+    cy.get('.budget-summary').should('be.visible');
+    cy.window().then((win) => {
+      cy.stub(win.IDBDatabase.prototype, 'transaction').throws(new Error('connection lost'));
+    });
+
+    navTo('Mes');
+    cy.url().should('include', '/month');
+    navTo('Año');
+    cy.url().should('include', '/year');
+    cy.contains('No se pudo cargar').should('be.visible');
+  });
+
+  it('should keep the scroll clear of the status bar and the navigation', () => {
+    cy.viewport(390, 844);
+    createBudget('1000');
+    cy.document().then((doc) => {
+      doc.documentElement.style.setProperty('--t-safe-top', '59px');
+      doc.documentElement.style.setProperty('--t-safe-bottom', '34px');
+    });
+
+    const expectEndAboveNav = (selector: string) => {
+      cy.get(selector).should('exist');
+      cy.scrollTo('bottom', { ensureScrollable: false });
+      cy.get('.bottom-nav').then(($nav) => {
+        cy.get(selector).should(($end) => {
+          const gap = $nav[0]!.getBoundingClientRect().top - $end[0]!.getBoundingClientRect().bottom;
+          expect(gap, 'space above the navigation').to.be.closeTo(24, 1);
+        });
+      });
+      cy.window().then((win) => {
+        const top = win.document.elementFromPoint(195, 30);
+        expect(top?.className).to.equal('status-bar-backdrop');
+      });
+    };
+
+    cy.get('.p-toast-message').should(($toast) => {
+      const rect = $toast[0]!.getBoundingClientRect();
+      expect(rect.left, 'toast left edge').to.be.at.least(0);
+      expect(rect.top, 'toast below the status bar').to.be.at.least(59);
+    });
+    expectEndAboveNav('[data-testid="year-month-card-12"]');
+    cy.window().its('scrollY').should('be.greaterThan', 0);
+    navTo('Ajustes');
+    cy.contains('h1', 'Configuración').should('be.visible');
+    cy.window().its('scrollY').should('equal', 0);
+    expectEndAboveNav('.settings-about');
+    goToMonth();
+    expectEndAboveNav('.group-display[data-group="savings"]');
+    navTo('Ajustes');
+    cy.get('.page-container').should('have.css', 'overflow-y', 'visible');
+
+    navTo('Año');
+    cy.get('[data-testid="year-month-card-1"]').should('have.css', 'color', 'rgb(20, 20, 15)');
   });
 });

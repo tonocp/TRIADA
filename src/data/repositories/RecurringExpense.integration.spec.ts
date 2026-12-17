@@ -2,19 +2,27 @@ import type { BudgetMonth, BudgetYear, Expense } from '@/domain/entities';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   addExpense,
+  budgetExists,
+  clearDatabase,
   createBudgetAllocation,
   createBudgetMonth,
-  createBudgetYear,
+  createCategory,
   createYearWithAllocations,
   deleteExpense,
+  endRecurringSeries,
   ensureBudgetForMovement,
+  exportDatabase,
+  findRecurringOccurrence,
   getActiveBudgetYear,
+  getBudgetExtension,
   getBudgetMonth,
   getBudgetYearByYear,
+  getCategoriesByGroup,
   getExpensesByYear,
+  saveOneOffIncome,
   updateExpense,
 } from './BudgetRepository';
-import { abortOnWrite, closeFakeDatabase, openFakeDatabase } from './testSupport';
+import { abortOnWrite, closeFakeDatabase, openFakeDatabase, seedEmptyYear } from './testSupport';
 
 beforeEach(() => {
   openFakeDatabase();
@@ -95,6 +103,38 @@ describe('recurring expense scope', () => {
     expect(await spentByMonth()).toEqual(year(0, { 3: 8_500 }));
   });
 
+  it('finds the first occurrence left from a month on, or only in that month', async () => {
+    const september = (await occurrence(9))!;
+    await deleteExpense({ expenseId: september.id, applyToFuture: false });
+    const search = { ruleId: january.recurringRuleId!, year: 2026, month: 9, onlyMonth: false };
+
+    expect(await findRecurringOccurrence(search)).toEqual(await occurrence(10));
+    expect(await findRecurringOccurrence({ ...search, onlyMonth: true })).toBeNull();
+    expect(await findRecurringOccurrence({ ...search, month: 8, onlyMonth: true })).toEqual(
+      await occurrence(8),
+    );
+    expect(await findRecurringOccurrence({ ...search, year: 2027 })).toBeNull();
+  });
+
+  it('ends a series from a month with no occurrences left so it is not copied', async () => {
+    const ruleId = january.recurringRuleId!;
+    await updateExpense({
+      expenseId: (await occurrence(12))!.id,
+      amount: 8_500,
+      description: 'Luz',
+      applyToFuture: false,
+    });
+    expect((await getBudgetExtension(2027))?.recurring).toHaveLength(1);
+    expect(await endRecurringSeries({ ruleId, year: 2027, month: 1 })).toBe(false);
+
+    expect(await endRecurringSeries({ ruleId, year: 2026, month: 12 })).toBe(true);
+
+    expect((await getBudgetExtension(2027))?.recurring).toEqual([]);
+    expect(await spentByMonth()).toEqual(year(6_000, { 12: 8_500 }));
+    expect(await endRecurringSeries({ ruleId, year: 2026, month: 12 })).toBe(false);
+    expect(await endRecurringSeries({ ruleId: 'missing', year: 2026, month: 12 })).toBe(false);
+  });
+
   async function editFrom(month: number, amount: number): Promise<void> {
     await updateExpense({
       expenseId: (await occurrence(month))!.id,
@@ -126,6 +166,54 @@ describe('recurring expense scope', () => {
     await deleteExpense({ expenseId: (await occurrence(3))!.id, applyToFuture: true });
 
     expect(await spentByMonth()).toEqual(year(0, { 1: 6_000, 2: 6_000 }));
+  });
+
+  it.each([
+    [
+      'adding',
+      () =>
+        addExpense({
+          budgetMonthId: months[0]!.id,
+          group: 'needs',
+          amount: 1_000,
+          description: 'Agua',
+          isRecurring: true,
+        }),
+    ],
+    [
+      'editing',
+      () =>
+        updateExpense({
+          expenseId: january.id,
+          group: 'wants',
+          categoryId: 'dining',
+          amount: 9_000,
+          description: 'Viaje',
+        }),
+    ],
+    ['ending', () => deleteExpense({ expenseId: january.id })],
+  ])('changes nothing when %s a series fails halfway', async (_name, change) => {
+    await getCategoriesByGroup('wants');
+    const expenses = await getExpensesByYear(budgetYear.id);
+    const failure = await abortOnWrite(8);
+
+    await expect(change()).rejects.toThrow();
+    failure.mockRestore();
+
+    expect(await spentByMonth()).toEqual(Array(12).fill(6_000));
+    expect(await getExpensesByYear(budgetYear.id)).toEqual(expenses);
+  });
+
+  it('erases every budget, movement and custom category at once', async () => {
+    await createCategory({ group: 'needs', name: 'Mascota' });
+    await saveOneOffIncome({ date: '2026-01-10', amount: 5_000, description: 'Extra' });
+
+    await clearDatabase();
+
+    const { data } = await exportDatabase();
+    expect(Object.values(data).flat()).toEqual([]);
+    expect(await budgetExists()).toBe(false);
+    expect((await getCategoriesByGroup('needs')).every((item) => item.isDefault)).toBe(true);
   });
 });
 
@@ -173,13 +261,13 @@ describe('ensureBudgetForMovement with a real store', () => {
   });
 
   it('never returns a year that has no months', async () => {
-    await createBudgetYear({ monthlyIncome: 100_000, year: 2026, currency: 'EUR', split });
+    await seedEmptyYear({ monthlyIncome: 100_000, year: 2026, currency: 'EUR', split });
 
     expect(await getBudgetYearByYear(2026)).toBeNull();
   });
 
   it('completes missing months and allocations without touching the existing ones', async () => {
-    const budget = await createBudgetYear({
+    const budget = await seedEmptyYear({
       monthlyIncome: 100_000,
       year: 2026,
       currency: 'EUR',

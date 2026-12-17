@@ -1,6 +1,6 @@
-import { exportDatabase, importDatabase } from '@/data/repositories';
+import { clearDatabase, exportDatabase, importDatabase } from '@/data/repositories';
 import type { BudgetDatabaseSnapshot } from '@/data/repositories/BudgetRepository.snapshot';
-import { markBackedUp } from './useBackupReminder';
+import { markBackedUp, resetBackupReminder } from './useBackupReminder';
 
 export type ExportVia = 'shared' | 'file';
 
@@ -10,6 +10,8 @@ export type ExportResult =
   | { status: 'error' };
 
 export type ImportResult = { status: 'imported' } | { status: 'error'; reason: string };
+
+export type ClearResult = { status: 'cleared' } | { status: 'error' };
 
 function isAbort(error: unknown): boolean {
   return error instanceof Error && error.name === 'AbortError';
@@ -80,6 +82,17 @@ async function runImport(file: File): Promise<ImportResult> {
   }
 }
 
+async function runClear(): Promise<ClearResult> {
+  try {
+    await clearDatabase();
+    resetBackupReminder();
+    return { status: 'cleared' };
+  } catch (error) {
+    console.error('Failed to clear all data', { error });
+    return { status: 'error' };
+  }
+}
+
 export function useDatabaseBackup() {
-  return { exportBackup: runExport, importBackup: runImport };
+  return { exportBackup: runExport, importBackup: runImport, clearData: runClear };
 }

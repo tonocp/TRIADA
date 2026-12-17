@@ -1,4 +1,5 @@
 export * from './BudgetAllocation';
+export * from './BudgetExtension';
 export * from './BudgetMonth';
 export * from './BudgetSplit';
 export * from './BudgetYear';

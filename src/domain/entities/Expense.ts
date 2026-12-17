@@ -33,6 +33,15 @@ export interface UpdateExpenseInput {
   applyToFuture?: boolean;
 }
 
+export interface FindRecurringOccurrenceInput {
+  ruleId: string;
+  year: number;
+  month: number;
+  onlyMonth: boolean;
+}
+
+export type EndRecurringSeriesInput = Omit<FindRecurringOccurrenceInput, 'onlyMonth'>;
+
 export interface DeleteExpenseInput {
   expenseId: string;
   applyToFuture?: boolean;

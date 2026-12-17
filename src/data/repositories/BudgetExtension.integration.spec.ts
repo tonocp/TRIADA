@@ -4,7 +4,6 @@ import {
   addExpense,
   createBudgetAllocation,
   createBudgetMonth,
-  createBudgetYear,
   createYearWithAllocations,
   deleteExpense,
   ensureBudgetForMovement,
@@ -16,7 +15,7 @@ import {
   updateExpense,
   updateMonthlyIncomeFromMonth,
 } from './BudgetRepository';
-import { abortOnWrite, closeFakeDatabase, openFakeDatabase } from './testSupport';
+import { abortOnWrite, closeFakeDatabase, openFakeDatabase, seedEmptyYear } from './testSupport';
 
 const split = { needs: 60, wants: 20, savings: 20 };
 
@@ -168,7 +167,7 @@ describe('extending a budget to another year', () => {
   });
 
   it('adds the months and allocations a year was missing', async () => {
-    const partial = await createBudgetYear({ monthlyIncome: 0, year: 2027, currency: 'EUR' });
+    const partial = await seedEmptyYear({ monthlyIncome: 0, year: 2027, currency: 'EUR' });
     const march = await createBudgetMonth({ budgetYearId: partial.id, year: 2027, month: 3 });
     await createBudgetAllocation({ budgetMonthId: march.id, group: 'needs', allocated: 0 });
 

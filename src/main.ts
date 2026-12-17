@@ -83,26 +83,25 @@ async function bootstrap(): Promise<void> {
     }
   });
 
-  let budgetConfirmed = false;
+  let hasBudget = false;
 
-  router.beforeEach(async (to) => {
+  router.beforeEach(async (to, from) => {
     const guarded = to.meta.app === true || to.name === 'setup';
-    if (!guarded) {
+    if (!guarded || (hasBudget && to.path === from.path)) {
       return;
     }
 
-    if (!budgetConfirmed) {
-      try {
-        budgetConfirmed = await budgetExists();
-      } catch {
-        return false;
-      }
+    try {
+      hasBudget = await budgetExists();
+    } catch (error) {
+      console.error('Failed to check whether a budget exists', { error, path: to.path });
+      if (!hasBudget) return false;
     }
 
     if (to.name === 'setup') {
-      return budgetConfirmed ? { name: 'year' } : undefined;
+      return hasBudget ? { name: 'year' } : undefined;
     }
-    return budgetConfirmed ? undefined : { name: 'setup' };
+    return hasBudget ? undefined : { name: 'setup' };
   });
 
   try {

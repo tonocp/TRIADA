@@ -6,23 +6,10 @@ import {
 } from '@/domain/entities';
 import { IDBKeyRange, indexedDB } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { seedEmptyYear } from './testSupport';
 
 interface IndexedDbRepositoryModule {
   indexedDbBudgetRepository: {
-    createBudgetYear: (input: {
-      monthlyIncome: number;
-      year: number;
-      currency: 'USD' | 'EUR';
-      split?: { needs: number; wants: number; savings: number };
-    }) => Promise<{
-      id: string;
-      monthlyIncome: number;
-      year: number;
-      currency: 'USD' | 'EUR';
-      split: { needs: number; wants: number; savings: number };
-      createdAt: string;
-      updatedAt: string;
-    }>;
     getLatestBudgetYear: () => Promise<{
       id: string;
       monthlyIncome: number;
@@ -87,17 +74,6 @@ interface IndexedDbRepositoryModule {
       budgetMonthId: string;
       group: 'needs' | 'wants' | 'savings';
       allocated: number;
-    }) => Promise<{
-      id: string;
-      budgetMonthId: string;
-      group: 'needs' | 'wants' | 'savings';
-      allocated: number;
-      spent: number;
-    }>;
-    addExpenseToAllocation: (input: {
-      budgetMonthId: string;
-      group: 'needs' | 'wants' | 'savings';
-      amount: number;
     }) => Promise<{
       id: string;
       budgetMonthId: string;
@@ -262,7 +238,7 @@ describe('data/repositories IndexedDB integration', () => {
   it('should return latest year only when it has months', async () => {
     const { repositoryModule } = await loadModules();
 
-    await repositoryModule.indexedDbBudgetRepository.createBudgetYear({
+    await seedEmptyYear({
       monthlyIncome: 90_000,
       year: 2027,
       currency: 'EUR',
@@ -285,12 +261,12 @@ describe('data/repositories IndexedDB integration', () => {
   it('should return null as latest when all years are missing months', async () => {
     const { repositoryModule } = await loadModules();
 
-    await repositoryModule.indexedDbBudgetRepository.createBudgetYear({
+    await seedEmptyYear({
       monthlyIncome: 80_000,
       year: 2025,
       currency: 'USD',
     });
-    await repositoryModule.indexedDbBudgetRepository.createBudgetYear({
+    await seedEmptyYear({
       monthlyIncome: 90_000,
       year: 2026,
       currency: 'EUR',
@@ -326,7 +302,7 @@ describe('data/repositories IndexedDB integration', () => {
 
     await repositoryModule.indexedDbBudgetRepository.createYearWithAllocations(80_000, 2026, 'USD');
 
-    const newerWithoutMonths = await repositoryModule.indexedDbBudgetRepository.createBudgetYear({
+    const newerWithoutMonths = await seedEmptyYear({
       monthlyIncome: 150_000,
       year: 2026,
       currency: 'EUR',
@@ -342,7 +318,7 @@ describe('data/repositories IndexedDB integration', () => {
   it('should return null when searching for year without valid months', async () => {
     const { repositoryModule } = await loadModules();
 
-    await repositoryModule.indexedDbBudgetRepository.createBudgetYear({
+    await seedEmptyYear({
       monthlyIncome: 100_000,
       year: 2030,
       currency: 'USD',
@@ -356,7 +332,7 @@ describe('data/repositories IndexedDB integration', () => {
   it('should return null when budget month does not exist', async () => {
     const { repositoryModule } = await loadModules();
 
-    const budgetYear = await repositoryModule.indexedDbBudgetRepository.createBudgetYear({
+    const budgetYear = await seedEmptyYear({
       monthlyIncome: 100_000,
       year: 2026,
       currency: 'USD',
@@ -370,7 +346,7 @@ describe('data/repositories IndexedDB integration', () => {
   it('should return allocations sorted by group order even when inserted unordered', async () => {
     const { repositoryModule } = await loadModules();
 
-    const budgetYear = await repositoryModule.indexedDbBudgetRepository.createBudgetYear({
+    const budgetYear = await seedEmptyYear({
       monthlyIncome: 100_000,
       year: 2026,
       currency: 'USD',
@@ -412,7 +388,7 @@ describe('data/repositories IndexedDB integration', () => {
   it('should keep spent as zero when allocation is created', async () => {
     const { repositoryModule } = await loadModules();
 
-    const budgetYear = await repositoryModule.indexedDbBudgetRepository.createBudgetYear({
+    const budgetYear = await seedEmptyYear({
       monthlyIncome: 100_000,
       year: 2026,
       currency: 'USD',
@@ -436,7 +412,7 @@ describe('data/repositories IndexedDB integration', () => {
   it('should add expense to group spent and keep persistence', async () => {
     const { repositoryModule } = await loadModules();
 
-    const budgetYear = await repositoryModule.indexedDbBudgetRepository.createBudgetYear({
+    const budgetYear = await seedEmptyYear({
       monthlyIncome: 100_000,
       year: 2026,
       currency: 'USD',
@@ -460,13 +436,12 @@ describe('data/repositories IndexedDB integration', () => {
       allocated: 30_000,
     });
 
-    const updated = await repositoryModule.indexedDbBudgetRepository.addExpenseToAllocation({
+    await repositoryModule.indexedDbBudgetRepository.addExpense({
       budgetMonthId: budgetMonth.id,
       group: 'needs',
       amount: 12_345,
+      description: 'Compra',
     });
-
-    expect(updated.spent).toBe(12_345);
 
     const month = await repositoryModule.indexedDbBudgetRepository.getBudgetMonth(budgetYear.id, 4);
     expect(month).not.toBeNull();
@@ -479,7 +454,7 @@ describe('data/repositories IndexedDB integration', () => {
   it('should throw when adding expense to missing allocation', async () => {
     const { repositoryModule } = await loadModules();
 
-    const budgetYear = await repositoryModule.indexedDbBudgetRepository.createBudgetYear({
+    const budgetYear = await seedEmptyYear({
       monthlyIncome: 100_000,
       year: 2026,
       currency: 'USD',
@@ -492,10 +467,11 @@ describe('data/repositories IndexedDB integration', () => {
     });
 
     await expect(
-      repositoryModule.indexedDbBudgetRepository.addExpenseToAllocation({
+      repositoryModule.indexedDbBudgetRepository.addExpense({
         budgetMonthId: budgetMonth.id,
         group: 'needs',
         amount: 500,
+        description: 'Compra',
       }),
     ).rejects.toThrow(`Allocation not found for month ${budgetMonth.id} and group needs`);
   });
@@ -503,7 +479,7 @@ describe('data/repositories IndexedDB integration', () => {
   it('should create expense with description and list month expenses by group', async () => {
     const { repositoryModule } = await loadModules();
 
-    const budgetYear = await repositoryModule.indexedDbBudgetRepository.createBudgetYear({
+    const budgetYear = await seedEmptyYear({
       monthlyIncome: 100_000,
       year: 2026,
       currency: 'USD',
@@ -637,7 +613,7 @@ describe('data/repositories IndexedDB integration', () => {
   it('should update and delete expense while keeping allocation spent in sync', async () => {
     const { repositoryModule } = await loadModules();
 
-    const budgetYear = await repositoryModule.indexedDbBudgetRepository.createBudgetYear({
+    const budgetYear = await seedEmptyYear({
       monthlyIncome: 100_000,
       year: 2026,
       currency: 'USD',

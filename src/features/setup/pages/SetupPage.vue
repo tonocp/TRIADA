@@ -6,7 +6,7 @@
       <p class="subtitle">{{ t('setup.subtitle') }}</p>
     </div>
 
-    <Card class="setup-card">
+    <Card>
       <template #content>
         <div class="form-group">
           <label for="language">{{ t('settings.language') }}</label>
@@ -231,10 +231,6 @@ async function onImportFileSelected(event: Event): Promise<void> {
 
 .subtitle {
   color: var(--p-text-muted-color);
-}
-
-.setup-card {
-  margin-bottom: 1rem;
 }
 
 .form-group {

@@ -67,7 +67,7 @@ function openSelectedAction(): void {
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 0.65rem 1rem calc(1.25rem + env(safe-area-inset-bottom));
+  padding: 0.65rem 1rem calc(1.25rem + var(--t-safe-bottom));
 }
 
 .monthly-movements-header {
@@ -120,7 +120,6 @@ function openSelectedAction(): void {
   border: 1.5px solid var(--t-border);
   border-radius: var(--t-r-md);
   background: var(--t-surface);
-  color: inherit;
   text-align: start;
 }
 

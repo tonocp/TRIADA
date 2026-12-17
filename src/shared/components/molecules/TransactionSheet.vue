@@ -157,7 +157,7 @@ function submit(): void {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 0.5rem;
-  padding: 0.75rem 1rem calc(1.25rem + env(safe-area-inset-bottom));
+  padding: 0.75rem 1rem calc(1.25rem + var(--t-safe-bottom));
   border-top: 1px solid var(--t-hairline);
 }
 </style>

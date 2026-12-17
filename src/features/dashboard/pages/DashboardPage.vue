@@ -377,7 +377,9 @@ import {
   createCategory as createCategoryRecord,
   addExpense as createExpenseRecord,
   deleteExpense as deleteExpenseRecord,
+  endRecurringSeries,
   ensureBudgetForMovement,
+  findRecurringOccurrence,
   getActiveBudgetYear,
   getBudgetMonth,
   getBudgetYearByYear,
@@ -867,20 +869,15 @@ function startExpenseEdit(expense: Expense): void {
   showExpenseSheet.value = true;
 }
 
-async function getMonthExpenses(monthId: string): Promise<Expense[]> {
-  const expenses = await Promise.all(
-    groups.map((group) => getExpensesByMonthAndGroup(monthId, group)),
-  );
-  return expenses.flat();
-}
-
 async function openRecurringExpenses(): Promise<void> {
   const id = budgetMonth.value?.id;
   if (!id) return;
   try {
-    const expenses = await getMonthExpenses(id);
+    const expenses = await Promise.all(
+      groups.map((group) => getExpensesByMonthAndGroup(id, group)),
+    );
     if (budgetMonth.value?.id !== id) return;
-    recurringExpenses.value = expenses.filter((expense) => expense.recurringRuleId !== null);
+    recurringExpenses.value = expenses.flat().filter((expense) => expense.recurringRuleId !== null);
     showRecurringExpenses.value = true;
   } catch (error) {
     console.error('Failed to load recurring expenses', { id, error });
@@ -890,21 +887,29 @@ async function openRecurringExpenses(): Promise<void> {
 
 async function resolveOccurrence(
   expense: Expense,
-  { year, month }: Period,
-): Promise<Expense | undefined> {
+  { period: { year, month }, onlyMonth }: RecurringScope,
+): Promise<Expense | null> {
   if (expense.recurringRuleId === null) return expense;
   const loaded = budgetMonth.value;
   if (loaded?.id === expense.budgetMonthId && loaded.year === year && loaded.month === month) {
     return expense;
   }
-  const budget = await getBudgetYearByYear(year);
-  const target = budget && (await getBudgetMonth(budget.id, month));
-  if (target) {
-    const expenses = await getMonthExpenses(target.id);
-    const matched = expenses.find((item) => item.recurringRuleId === expense.recurringRuleId);
-    if (matched) return matched;
-  }
+  return findRecurringOccurrence({ ruleId: expense.recurringRuleId, year, month, onlyMonth });
+}
+
+function notifyMissingOccurrence(): void {
   toast.add({ severity: 'error', summary: t('transaction.noRecurringExpenseOnDate'), life: 3000 });
+}
+
+async function removeExpense(expense: Expense, scope: RecurringScope): Promise<boolean> {
+  const ruleId = expense.recurringRuleId;
+  const applyToFuture = ruleId !== null && !scope.onlyMonth;
+  const occurrence = await resolveOccurrence(expense, scope);
+  if (occurrence) {
+    await deleteExpenseRecord({ expenseId: occurrence.id, applyToFuture });
+    return true;
+  }
+  return applyToFuture && (await endRecurringSeries({ ruleId, ...scope.period }));
 }
 
 async function saveExpenseEdit(payload: ExpenseSheetSubmit): Promise<void> {
@@ -914,8 +919,11 @@ async function saveExpenseEdit(payload: ExpenseSheetSubmit): Promise<void> {
   }
 
   try {
-    const occurrence = await resolveOccurrence(target, payload.scope.period);
-    if (!occurrence) return;
+    const occurrence = await resolveOccurrence(target, payload.scope);
+    if (!occurrence) {
+      notifyMissingOccurrence();
+      return;
+    }
     await updateExpenseRecord({
       expenseId: occurrence.id,
       amount: payload.amount,
@@ -961,12 +969,10 @@ async function confirmExpenseDelete(): Promise<void> {
   const targetExpense = expensePendingDelete.value;
 
   try {
-    const occurrence = await resolveOccurrence(targetExpense, deleteScope.value.period);
-    if (!occurrence) return;
-    await deleteExpenseRecord({
-      expenseId: occurrence.id,
-      applyToFuture: deletingExpenseIsRecurring.value && !deleteScope.value.onlyMonth,
-    });
+    if (!(await removeExpense(targetExpense, deleteScope.value))) {
+      notifyMissingOccurrence();
+      return;
+    }
 
     await refreshMonthData();
     if (showExpenseHistory.value) await refreshExpenseHistory();
@@ -1287,10 +1293,6 @@ onMounted(async () => {
   padding: 0.35rem 0.7rem;
   font-size: 0.82rem;
   font-weight: 700;
-}
-
-.groups-section {
-  margin-bottom: 2.5rem;
 }
 
 .expense-form {

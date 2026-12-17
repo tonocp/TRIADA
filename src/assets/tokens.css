@@ -5,6 +5,10 @@
     'Space Grotesk Variable', 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI',
     Roboto, 'Helvetica Neue', sans-serif;
 
+  --t-nav-height: 4.5rem;
+  --t-safe-top: env(safe-area-inset-top, 0px);
+  --t-safe-bottom: env(safe-area-inset-bottom, 0px);
+
   --t-bg: #f2f0ea;
   --t-surface: #ffffff;
   --t-ink: #14140f;

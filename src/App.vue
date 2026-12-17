@@ -1,4 +1,5 @@
 <template>
+  <div class="status-bar-backdrop" aria-hidden="true"></div>
   <div class="app-shell" :class="{ 'app-shell--nav': showNav }">
     <RouterView v-slot="{ Component }">
       <Transition name="page" mode="out-in">
@@ -54,19 +55,31 @@ const { needRefresh, updateServiceWorker } = useRegisterSW();
 </style>
 
 <style scoped>
+.status-bar-backdrop {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 20;
+  height: var(--t-safe-top);
+  background: var(--t-bg);
+}
+
+.app-shell {
+  padding-bottom: var(--t-safe-bottom);
+}
+
 .app-shell--nav {
-  padding-bottom: 4.5rem;
+  padding-bottom: calc(var(--t-nav-height) + var(--t-safe-bottom));
 }
 
 .app-update {
   position: fixed;
   left: 0.75rem;
   right: 0.75rem;
-  bottom: calc(0.75rem + env(safe-area-inset-bottom));
+  bottom: calc(0.75rem + var(--t-safe-bottom));
   z-index: 19;
 }
 
 .app-update--nav {
-  bottom: calc(4.75rem + env(safe-area-inset-bottom));
+  bottom: calc(var(--t-nav-height) + 0.25rem + var(--t-safe-bottom));
 }
 </style>

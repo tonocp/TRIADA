@@ -91,7 +91,8 @@ function goAdd(action: 'add' | 'add-income'): void {
   z-index: 20;
   display: flex;
   align-items: stretch;
-  padding: 0.5rem 0.75rem calc(0.5rem + env(safe-area-inset-bottom));
+  height: calc(var(--t-nav-height) + var(--t-safe-bottom));
+  padding: 0.5rem 0.75rem calc(0.5rem + var(--t-safe-bottom));
   background: var(--t-surface);
   border-top: 1.5px solid var(--t-border);
 }

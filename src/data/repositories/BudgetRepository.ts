@@ -8,7 +8,6 @@ import {
 import { indexedDbBudgetRepository } from './BudgetRepository.indexeddb';
 
 export const {
-  createBudgetYear,
   getLatestBudgetYear,
   getBudgetYearByYear,
   createBudgetMonth,
@@ -16,10 +15,11 @@ export const {
   saveOneOffIncome,
   deleteOneOffIncome,
   createBudgetAllocation,
-  addExpenseToAllocation,
   addExpense,
   updateExpense,
   deleteExpense,
+  findRecurringOccurrence,
+  endRecurringSeries,
   updateMonthlyIncomeFromMonth,
   updateBudgetSplitForYear,
   getExpensesByMonthAndGroup,
@@ -34,6 +34,7 @@ export const {
   fundBudgetYear,
   exportDatabase,
   importDatabase,
+  clearDatabase,
 } = indexedDbBudgetRepository;
 
 export async function budgetExists(): Promise<boolean> {
@@ -41,12 +42,7 @@ export async function budgetExists(): Promise<boolean> {
 }
 
 export async function getActiveBudgetYear(): Promise<BudgetYear | null> {
-  const currentYear = new Date().getFullYear();
-  return (
-    (await getBudgetYearByYear(currentYear)) ??
-    (await getLatestBudgetYear(currentYear)) ??
-    (await getLatestBudgetYear())
-  );
+  return (await getLatestBudgetYear(new Date().getFullYear())) ?? (await getLatestBudgetYear());
 }
 
 export async function ensureBudgetForMovement(

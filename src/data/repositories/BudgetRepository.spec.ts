@@ -1,16 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const indexedDbRepositoryMock = {
-  createBudgetYear: vi.fn(),
   getLatestBudgetYear: vi.fn(),
   getBudgetYearByYear: vi.fn(),
   createBudgetMonth: vi.fn(),
   getBudgetMonth: vi.fn(),
   createBudgetAllocation: vi.fn(),
-  addExpenseToAllocation: vi.fn(),
   addExpense: vi.fn(),
   updateExpense: vi.fn(),
   deleteExpense: vi.fn(),
+  findRecurringOccurrence: vi.fn(),
+  endRecurringSeries: vi.fn(),
   updateMonthlyIncomeFromMonth: vi.fn(),
   updateBudgetSplitForYear: vi.fn(),
   getExpensesByMonthAndGroup: vi.fn(),
@@ -25,6 +25,7 @@ const indexedDbRepositoryMock = {
   fundBudgetYear: vi.fn(),
   exportDatabase: vi.fn(),
   importDatabase: vi.fn(),
+  clearDatabase: vi.fn(),
 };
 
 describe('data/repositories BudgetRepository facade', () => {
@@ -70,20 +71,21 @@ describe('data/repositories BudgetRepository facade', () => {
       vi.useRealTimers();
     });
 
-    it('prefers the current year over a later year created by a dated movement', async () => {
+    it('prefers the latest year up to the current one over a later year', async () => {
       vi.useFakeTimers({ now: new Date(2026, 5, 15, 12) });
-      indexedDbRepositoryMock.getBudgetYearByYear.mockResolvedValue({ id: 'current', year: 2026 });
-      indexedDbRepositoryMock.getLatestBudgetYear.mockResolvedValue({ id: 'later', year: 2027 });
+      indexedDbRepositoryMock.getLatestBudgetYear.mockImplementation(async (maxYear?: number) =>
+        maxYear === 2026 ? { id: 'current', year: 2026 } : { id: 'later', year: 2027 },
+      );
       const { getActiveBudgetYear } = await import('./BudgetRepository');
       expect(await getActiveBudgetYear()).toEqual({ id: 'current', year: 2026 });
-      expect(indexedDbRepositoryMock.getBudgetYearByYear).toHaveBeenCalledWith(2026);
     });
 
-    it('falls back to the latest year when the current one has no budget', async () => {
-      indexedDbRepositoryMock.getBudgetYearByYear.mockResolvedValue(null);
-      indexedDbRepositoryMock.getLatestBudgetYear.mockResolvedValue({ id: 'latest', year: 2025 });
+    it('uses a later year when there is nothing earlier', async () => {
+      indexedDbRepositoryMock.getLatestBudgetYear.mockImplementation(async (maxYear?: number) =>
+        maxYear === undefined ? { id: 'later', year: 2090 } : null,
+      );
       const { getActiveBudgetYear } = await import('./BudgetRepository');
-      expect(await getActiveBudgetYear()).toEqual({ id: 'latest', year: 2025 });
+      expect(await getActiveBudgetYear()).toEqual({ id: 'later', year: 2090 });
     });
   });
 
@@ -123,15 +125,16 @@ describe('data/repositories BudgetRepository facade', () => {
     it('copies the settings of the active budget rather than a later one', async () => {
       const year = new Date().getFullYear();
       const active = { ...budget, year };
-      indexedDbRepositoryMock.getBudgetYearByYear.mockImplementation(async (value) =>
-        value === year ? active : null,
-      );
-      indexedDbRepositoryMock.getLatestBudgetYear.mockResolvedValue({
+      const later = {
         ...budget,
         year: year + 2,
         currency: 'EUR',
         split: { needs: 100, wants: 0, savings: 0 },
-      });
+      };
+      indexedDbRepositoryMock.getBudgetYearByYear.mockResolvedValue(null);
+      indexedDbRepositoryMock.getLatestBudgetYear.mockImplementation(async (maxYear?: number) =>
+        maxYear === year ? active : later,
+      );
       indexedDbRepositoryMock.createYearWithAllocations.mockResolvedValue({
         budgetYear: { id: 'new' },
         months: [month],
