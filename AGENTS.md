@@ -11,6 +11,18 @@ Operational guide for coding agents working in this repository.
 - i18n with `es` default and `en` fallback
 - Persistence: IndexedDB, behind a repository facade
 
+### Documentation
+
+Read [`docs/for-agents.md`](./docs/for-agents.md) first: it is the dense map of
+invariants, file locations and known pitfalls. [`docs/README.md`](./docs/README.md)
+indexes the rest (product, domain model, architecture, persistence, visual design,
+PWA/deploy, testing, decisions log).
+
+`docs/` is maintained with the code: any change to behavior, data, UX or a design
+decision updates the relevant document in the same change, and new or reverted
+decisions are recorded in [`docs/decisions.md`](./docs/decisions.md). The code has
+no comments, so the "why" lives in `docs/`.
+
 ## 2) Architecture principles (mandatory)
 
 1. **Layer separation**
@@ -174,4 +186,5 @@ pnpm build:check
 - Do not use destructive git commands.
 - Do not add dependencies without clear technical justification.
 - Any domain contract change requires corresponding test updates.
+- Do not leave `docs/` out of date after a functional or design change.
 - Do not disable or weaken existing test/coverage/hook guardrails without explicit user approval.

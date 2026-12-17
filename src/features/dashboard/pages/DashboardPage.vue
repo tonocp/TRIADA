@@ -16,13 +16,9 @@
       </div>
     </div>
 
-    <ExtendBudgetPanel
-      :year="activeYear"
-      :needed="monthLoads > 0 && !budgetMonth?.monthlyIncome"
-      :exists="budgetMonth !== null"
-      :revision="monthLoads"
-      @extended="refreshMonthData"
-    />
+    <p v-if="monthLoaded && !budgetMonth" class="budget-empty">
+      {{ t('dashboard.noBudgetForPeriod') }}
+    </p>
 
     <div class="budget-summary" v-if="budgetMonth && budgetYear">
       <BudgetHero
@@ -379,10 +375,10 @@ import {
   deleteExpense as deleteExpenseRecord,
   endRecurringSeries,
   ensureBudgetForMovement,
+  ensureBudgetYear,
   findRecurringOccurrence,
   getActiveBudgetYear,
   getBudgetMonth,
-  getBudgetYearByYear,
   getCategoriesByGroup,
   getExpensesByMonthAndGroup,
   softDeleteCategoryAndReassign,
@@ -420,7 +416,6 @@ import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import ExpenseSheet, { type ExpenseSheetSubmit } from '../components/ExpenseSheet.vue';
-import ExtendBudgetPanel from '../components/ExtendBudgetPanel.vue';
 import MonthlyMovementsSheet, {
   type MonthlyMovement,
 } from '../components/MonthlyMovementsSheet.vue';
@@ -456,7 +451,8 @@ const editingExpense = ref<Expense | null>(null);
 const showExpenseHistory = ref(false);
 const showDeleteExpenseConfirm = ref(false);
 const showEditMonthlyIncome = ref(false);
-const monthLoads = ref(0);
+const monthLoaded = ref(false);
+let monthLoadId = 0;
 const showManageCategories = ref(false);
 const showDeleteCategoryConfirm = ref(false);
 const showEditCategoryDialog = ref(false);
@@ -606,15 +602,25 @@ function nextMonth(): void {
 }
 
 async function loadMonthData(): Promise<void> {
-  const resolvedBudgetYear = await getBudgetYearByYear(activeYear.value);
+  const loadId = ++monthLoadId;
+  monthLoaded.value = false;
+  await resolveMonthData(loadId);
+  if (loadId === monthLoadId) monthLoaded.value = true;
+}
+
+async function resolveMonthData(loadId: number): Promise<void> {
+  const { year, month: selectedMonth } = activePeriod.value;
+  const resolvedBudgetYear = await ensureBudgetYear(year);
+  if (loadId !== monthLoadId) return;
   if (!resolvedBudgetYear) {
     budgetYear.value = null;
     budgetMonth.value = null;
     return;
   }
 
+  const selectedMonthData = await getBudgetMonth(resolvedBudgetYear.id, selectedMonth);
+  if (loadId !== monthLoadId) return;
   budgetYear.value = resolvedBudgetYear;
-  const selectedMonthData = await getBudgetMonth(resolvedBudgetYear.id, activeMonth.value);
   if (selectedMonthData) {
     budgetMonth.value = selectedMonthData;
     return;
@@ -622,6 +628,7 @@ async function loadMonthData(): Promise<void> {
 
   for (let month = 1; month <= 12; month++) {
     const monthData = await getBudgetMonth(resolvedBudgetYear.id, month);
+    if (loadId !== monthLoadId) return;
     if (monthData) {
       setActivePeriod(resolvedBudgetYear.year, month);
       budgetMonth.value = monthData;
@@ -665,7 +672,6 @@ async function saveMonthlyIncome(): Promise<void> {
       budgetYearId: target.budget.id,
       fromMonth: target.month.month,
       monthlyIncome: amount,
-      split: target.budget.split,
     });
 
     await refreshMonthData();
@@ -696,7 +702,6 @@ async function saveMonthlyIncome(): Promise<void> {
 async function refreshMonthData(): Promise<void> {
   try {
     await loadMonthData();
-    monthLoads.value++;
   } catch (error) {
     console.error('Failed to load month data:', error);
   }

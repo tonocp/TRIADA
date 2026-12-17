@@ -29,7 +29,7 @@
       <div class="settings-card">
         <BudgetSplitEditor v-model="splitDraft" />
         <p v-if="budgetYear" class="help-text">
-          {{ t('settings.budgetSplitScope', { year: budgetYear.year }) }}
+          {{ t('settings.budgetSplitScope') }}
         </p>
         <Button
           id="settings-split-save"
@@ -154,7 +154,7 @@
 </template>
 
 <script setup lang="ts">
-import { getActiveBudgetYear, updateBudgetSplitForYear } from '@/data/repositories';
+import { getActiveBudgetYear, updateBudgetSplitFromCurrentMonth } from '@/data/repositories';
 import {
   DEFAULT_GROUP_SPLIT,
   GROUP_ORDER,
@@ -224,10 +224,7 @@ async function saveSplit(): Promise<void> {
 
   isSavingSplit.value = true;
   try {
-    await updateBudgetSplitForYear({
-      budgetYearId: budgetYear.value.id,
-      split: splitDraft.value,
-    });
+    await updateBudgetSplitFromCurrentMonth(splitDraft.value);
     budgetYear.value.split = { ...splitDraft.value };
     toast.add({
       severity: 'success',

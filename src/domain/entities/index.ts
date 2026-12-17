@@ -1,5 +1,4 @@
 export * from './BudgetAllocation';
-export * from './BudgetExtension';
 export * from './BudgetMonth';
 export * from './BudgetSplit';
 export * from './BudgetYear';
@@ -9,3 +8,4 @@ export * from './Expense';
 export * from './Group';
 export * from './GroupBalance';
 export * from './OneOffIncome';
+export * from './RecurringContinuation';

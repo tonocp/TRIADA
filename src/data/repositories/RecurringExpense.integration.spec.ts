@@ -11,10 +11,10 @@ import {
   deleteExpense,
   endRecurringSeries,
   ensureBudgetForMovement,
+  ensureBudgetYear,
   exportDatabase,
   findRecurringOccurrence,
   getActiveBudgetYear,
-  getBudgetExtension,
   getBudgetMonth,
   getBudgetYearByYear,
   getCategoriesByGroup,
@@ -124,12 +124,13 @@ describe('recurring expense scope', () => {
       description: 'Luz',
       applyToFuture: false,
     });
-    expect((await getBudgetExtension(2027))?.recurring).toHaveLength(1);
-    expect(await endRecurringSeries({ ruleId, year: 2027, month: 1 })).toBe(false);
+    const next = (await ensureBudgetYear(2027))!;
+    expect(await getExpensesByYear(next.id)).toHaveLength(12);
+    expect(await endRecurringSeries({ ruleId, year: 2025, month: 1 })).toBe(false);
 
     expect(await endRecurringSeries({ ruleId, year: 2026, month: 12 })).toBe(true);
 
-    expect((await getBudgetExtension(2027))?.recurring).toEqual([]);
+    expect(await getExpensesByYear(next.id)).toEqual([]);
     expect(await spentByMonth()).toEqual(year(6_000, { 12: 8_500 }));
     expect(await endRecurringSeries({ ruleId, year: 2026, month: 12 })).toBe(false);
     expect(await endRecurringSeries({ ruleId: 'missing', year: 2026, month: 12 })).toBe(false);
@@ -220,26 +221,26 @@ describe('recurring expense scope', () => {
 describe('ensureBudgetForMovement with a real store', () => {
   const split = { needs: 60, wants: 20, savings: 20 };
 
-  it('creates a missing year once, without income and with the reference settings', async () => {
+  it('continues a missing year once with the previous income and settings', async () => {
     const { budgetYear } = await createYearWithAllocations(100_000, 2026, 'USD', split);
 
     const created = await ensureBudgetForMovement('2027-02-20', budgetYear);
     const reused = await ensureBudgetForMovement('2027-02-20', budgetYear);
 
     expect(created.budget).toMatchObject({ year: 2027, currency: 'USD', split });
-    expect(created.month).toMatchObject({ month: 2, monthlyIncome: 0 });
+    expect(created.month).toMatchObject({ month: 2, monthlyIncome: 100_000 });
     expect(reused.budget.id).toBe(created.budget.id);
     expect(reused.month.id).toBe(created.month.id);
     expect((await getBudgetYearByYear(2026))?.id).toBe(budgetYear.id);
   });
 
-  it('keeps the last past year active when only a movement created a later one', async () => {
+  it('opens the current year even when a movement created a later one', async () => {
     const { budgetYear } = await createYearWithAllocations(100_000, 2026, 'EUR', split);
     const { budget: later } = await ensureBudgetForMovement('2028-03-05', budgetYear);
     vi.useFakeTimers({ now: new Date(2027, 0, 15, 12), toFake: ['Date'] });
 
     try {
-      expect((await getActiveBudgetYear())?.id).toBe(budgetYear.id);
+      expect(await getActiveBudgetYear()).toMatchObject({ year: 2027, monthlyIncome: 100_000 });
       vi.setSystemTime(new Date(2025, 0, 15, 12));
       expect((await getActiveBudgetYear())?.id).toBe(later.id);
     } finally {

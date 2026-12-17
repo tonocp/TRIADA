@@ -1,4 +1,5 @@
 import type { BudgetAllocation } from './BudgetAllocation';
+import type { BudgetSplit } from './BudgetSplit';
 import type { OneOffIncome } from './OneOffIncome';
 
 export interface BudgetMonth {
@@ -7,6 +8,7 @@ export interface BudgetMonth {
   month: number;
   year: number;
   monthlyIncome: number;
+  split?: BudgetSplit;
   oneOffIncomes?: OneOffIncome[];
   allocations: BudgetAllocation[];
   createdAt: string;

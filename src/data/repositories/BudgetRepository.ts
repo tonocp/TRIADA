@@ -10,6 +10,7 @@ import { indexedDbBudgetRepository } from './BudgetRepository.indexeddb';
 export const {
   getLatestBudgetYear,
   getBudgetYearByYear,
+  ensureBudgetYear,
   createBudgetMonth,
   getBudgetMonth,
   saveOneOffIncome,
@@ -21,7 +22,7 @@ export const {
   findRecurringOccurrence,
   endRecurringSeries,
   updateMonthlyIncomeFromMonth,
-  updateBudgetSplitForYear,
+  updateBudgetSplitFromCurrentMonth,
   getExpensesByMonthAndGroup,
   getExpensesByYear,
   getCategoriesByGroup,
@@ -30,8 +31,6 @@ export const {
   softDeleteCategoryAndReassign,
   getAllocationsByMonth,
   createYearWithAllocations,
-  getBudgetExtension,
-  fundBudgetYear,
   exportDatabase,
   importDatabase,
   clearDatabase,
@@ -42,7 +41,7 @@ export async function budgetExists(): Promise<boolean> {
 }
 
 export async function getActiveBudgetYear(): Promise<BudgetYear | null> {
-  return (await getLatestBudgetYear(new Date().getFullYear())) ?? (await getLatestBudgetYear());
+  return (await ensureBudgetYear(new Date().getFullYear())) ?? (await getLatestBudgetYear());
 }
 
 export async function ensureBudgetForMovement(
@@ -50,7 +49,7 @@ export async function ensureBudgetForMovement(
   reference: BudgetYear | null,
 ): Promise<{ budget: BudgetYear; month: BudgetMonth }> {
   const { year, month } = periodOfDate(date);
-  const budget = await getBudgetYearByYear(year);
+  const budget = await ensureBudgetYear(year);
   if (!budget) {
     const defaults = reference ?? (await getActiveBudgetYear());
     const created = await createYearWithAllocations(
@@ -66,7 +65,7 @@ export async function ensureBudgetForMovement(
   if (target?.allocations.length === GROUP_ORDER.length) return { budget, month: target };
 
   const record = target ?? (await createBudgetMonth({ budgetYearId: budget.id, year, month }));
-  const split = allocateBudget(record.monthlyIncome, budget.split);
+  const split = allocateBudget(record.monthlyIncome, record.split ?? budget.split);
   const allocations = [...record.allocations];
   for (const group of GROUP_ORDER) {
     if (!record.allocations.some((allocation) => allocation.group === group)) {
@@ -76,21 +75,4 @@ export async function ensureBudgetForMovement(
     }
   }
   return { budget, month: { ...record, allocations } };
-}
-
-export async function extendBudget(
-  year: number,
-  input: { monthlyIncome: number; includeRecurring: boolean },
-): Promise<void> {
-  const extension = await getBudgetExtension(year);
-  if (!extension) throw new Error(`No budget to extend to ${year}`);
-
-  const { currency, split } = extension.source;
-  await fundBudgetYear({
-    year,
-    currency,
-    split,
-    monthlyIncome: input.monthlyIncome,
-    recurring: input.includeRecurring ? extension.recurring : [],
-  });
 }

@@ -1,5 +1,6 @@
 import {
   GROUP_ORDER,
+  type BudgetSplit,
   type CreateExpenseInput,
   type Expense,
   type UpdateExpenseInput,
@@ -28,10 +29,7 @@ interface IndexedDbRepositoryModule {
       createdAt: string;
       updatedAt: string;
     } | null>;
-    updateBudgetSplitForYear: (input: {
-      budgetYearId: string;
-      split: { needs: number; wants: number; savings: number };
-    }) => Promise<void>;
+    updateBudgetSplitFromCurrentMonth: (split: BudgetSplit) => Promise<void>;
     createBudgetMonth: (input: {
       budgetYearId: string;
       month: number;
@@ -68,7 +66,6 @@ interface IndexedDbRepositoryModule {
       budgetYearId: string;
       fromMonth: number;
       monthlyIncome: number;
-      split: { needs: number; wants: number; savings: number };
     }) => Promise<void>;
     createBudgetAllocation: (input: {
       budgetMonthId: string;
@@ -196,6 +193,7 @@ describe('data/repositories IndexedDB integration', () => {
   });
 
   afterEach(async () => {
+    vi.useRealTimers();
     const { indexedDbModule } = await loadModules();
     await indexedDbModule.closeDatabase();
     indexedDB.deleteDatabase('triada-web');
@@ -1065,7 +1063,6 @@ describe('data/repositories IndexedDB integration', () => {
       budgetYearId: result.budgetYear.id,
       fromMonth: 6,
       monthlyIncome: 120_000,
-      split: result.budgetYear.split,
     });
 
     const month5 = await repositoryModule.indexedDbBudgetRepository.getBudgetMonth(
@@ -1100,9 +1097,11 @@ describe('data/repositories IndexedDB integration', () => {
     );
     expect(created.budgetYear.split).toEqual({ needs: 50, wants: 30, savings: 20 });
 
-    await repositoryModule.indexedDbBudgetRepository.updateBudgetSplitForYear({
-      budgetYearId: created.budgetYear.id,
-      split: { needs: 60, wants: 25, savings: 15 },
+    vi.useFakeTimers({ now: new Date(2026, 0, 1, 12), toFake: ['Date'] });
+    await repositoryModule.indexedDbBudgetRepository.updateBudgetSplitFromCurrentMonth({
+      needs: 60,
+      wants: 25,
+      savings: 15,
     });
 
     const reloaded = await repositoryModule.indexedDbBudgetRepository.getBudgetYearByYear(2026);

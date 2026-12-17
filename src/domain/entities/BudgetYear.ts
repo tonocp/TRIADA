@@ -22,10 +22,4 @@ export interface UpdateMonthlyIncomeFromMonthInput {
   budgetYearId: string;
   fromMonth: number;
   monthlyIncome: number;
-  split: BudgetSplit;
-}
-
-export interface UpdateBudgetSplitInput {
-  budgetYearId: string;
-  split: BudgetSplit;
 }

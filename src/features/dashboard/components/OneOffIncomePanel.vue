@@ -129,7 +129,9 @@ import {
   deleteOneOffIncome,
   ensureBudgetForMovement,
   getActiveBudgetYear,
+  getBudgetMonth,
   getBudgetYearByYear,
+  getLatestBudgetYear,
   saveOneOffIncome,
 } from '@/data/repositories';
 import {
@@ -203,13 +205,12 @@ const canSave = computed(
     !!preview.value,
 );
 
-const dateYear = computed(() => (validDate.value ? periodOfDate(date.value).year : undefined));
-
-watch([showEditor, dateYear], async ([visible, year], _, onCleanup) => {
+watch([showEditor, date], async ([visible, value], _, onCleanup) => {
   targetSplit.value = undefined;
-  if (!visible || year === undefined) return;
-  if (year === props.budgetYear?.year) {
-    targetSplit.value = props.budgetYear.split;
+  if (!visible || !isCalendarDate(value)) return;
+  const { year, month } = periodOfDate(value);
+  if (year === props.budgetYear?.year && month === props.month?.month) {
+    targetSplit.value = props.month.split ?? props.budgetYear.split;
     return;
   }
   let stale = false;
@@ -217,9 +218,14 @@ watch([showEditor, dateYear], async ([visible, year], _, onCleanup) => {
     stale = true;
   });
   try {
-    const budget =
-      (await getBudgetYearByYear(year)) ?? props.budgetYear ?? (await getActiveBudgetYear());
-    if (!stale) targetSplit.value = budget?.split ?? DEFAULT_GROUP_SPLIT;
+    const budget = await getBudgetYearByYear(year);
+    const period = budget && (await getBudgetMonth(budget.id, month));
+    const fallback =
+      budget ??
+      (await getLatestBudgetYear(year)) ??
+      props.budgetYear ??
+      (await getActiveBudgetYear());
+    if (!stale) targetSplit.value = period?.split ?? fallback?.split ?? DEFAULT_GROUP_SPLIT;
   } catch (error) {
     console.error('Failed to load budget for one-off income', { year, error });
     if (!stale) notifyError('oneOffIncome.loadError');
