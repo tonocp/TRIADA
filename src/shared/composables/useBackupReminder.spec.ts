@@ -13,6 +13,7 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => store.get(key) ?? null,
     setItem: (key: string, value: string) => store.set(key, value),
+    removeItem: (key: string) => store.delete(key),
   });
 });
 
@@ -80,7 +81,9 @@ describe('useBackupReminder', () => {
     const reminder = useBackupReminder();
 
     expect(reminder.reminderDue.value).toBe(true);
+    expect(reminder.lastBackupAt.value).toBeNull();
     markBackedUp();
+    expect(reminder.lastBackupAt.value).toBeCloseTo(Date.now(), -4);
     expect(reminder.reminderDue.value).toBe(false);
   });
 
@@ -101,6 +104,34 @@ describe('useBackupReminder', () => {
     expect(reminder.reminderDue.value).toBe(true);
     reminder.snoozeReminder();
     expect(reminder.reminderDue.value).toBe(false);
+  });
+
+  it('should keep reporting a stale backup while the reminder is snoozed', async () => {
+    const { useBackupReminder, markBackedUp } = await loadModule();
+    const reminder = useBackupReminder();
+    expect(reminder.backupStale.value).toBe(true);
+
+    markBackedUp(Date.now() - 45 * DAY);
+    reminder.snoozeReminder();
+    expect(reminder.reminderDue.value).toBe(false);
+    expect(reminder.backupStale.value).toBe(true);
+
+    markBackedUp();
+    expect(reminder.backupStale.value).toBe(false);
+  });
+
+  it('should start over after a reset', async () => {
+    store.set('triada-first-seen', String(Date.now() - 200 * DAY));
+    const { useBackupReminder, markBackedUp, resetBackupReminder } = await loadModule();
+    const reminder = useBackupReminder();
+    markBackedUp(Date.now() - 45 * DAY);
+    expect(reminder.reminderDue.value).toBe(true);
+
+    resetBackupReminder();
+    expect(reminder.reminderDue.value).toBe(false);
+
+    vi.resetModules();
+    expect((await loadModule()).useBackupReminder().reminderDue.value).toBe(false);
   });
 
   it('should degrade gracefully when storage is unavailable', async () => {

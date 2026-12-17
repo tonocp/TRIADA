@@ -1,23 +1,15 @@
-import { GROUP_ORDER } from '@/domain/entities';
+import {
+  GROUP_ORDER,
+  type CreateExpenseInput,
+  type Expense,
+  type UpdateExpenseInput,
+} from '@/domain/entities';
 import { IDBKeyRange, indexedDB } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { seedEmptyYear } from './testSupport';
 
 interface IndexedDbRepositoryModule {
   indexedDbBudgetRepository: {
-    createBudgetYear: (input: {
-      monthlyIncome: number;
-      year: number;
-      currency: 'USD' | 'EUR';
-      split?: { needs: number; wants: number; savings: number };
-    }) => Promise<{
-      id: string;
-      monthlyIncome: number;
-      year: number;
-      currency: 'USD' | 'EUR';
-      split: { needs: number; wants: number; savings: number };
-      createdAt: string;
-      updatedAt: string;
-    }>;
     getLatestBudgetYear: () => Promise<{
       id: string;
       monthlyIncome: number;
@@ -89,83 +81,14 @@ interface IndexedDbRepositoryModule {
       allocated: number;
       spent: number;
     }>;
-    addExpenseToAllocation: (input: {
-      budgetMonthId: string;
-      group: 'needs' | 'wants' | 'savings';
-      amount: number;
-    }) => Promise<{
-      id: string;
-      budgetMonthId: string;
-      group: 'needs' | 'wants' | 'savings';
-      allocated: number;
-      spent: number;
-    }>;
-    addExpense: (input: {
-      budgetMonthId: string;
-      group: 'needs' | 'wants' | 'savings';
-      categoryId?: string;
-      amount: number;
-      description: string;
-      isRecurring?: boolean;
-    }) => Promise<{
-      id: string;
-      budgetMonthId: string;
-      group: 'needs' | 'wants' | 'savings';
-      categoryId: string;
-      amount: number;
-      description: string;
-      recurringRuleId: string | null;
-      createdAt: string;
-      updatedAt: string;
-    }>;
-    updateExpense: (input: {
-      expenseId: string;
-      amount: number;
-      description: string;
-      group?: 'needs' | 'wants' | 'savings';
-      categoryId?: string;
-      applyToFuture?: boolean;
-    }) => Promise<{
-      id: string;
-      budgetMonthId: string;
-      group: 'needs' | 'wants' | 'savings';
-      categoryId: string;
-      amount: number;
-      description: string;
-      recurringRuleId: string | null;
-      createdAt: string;
-      updatedAt: string;
-    }>;
+    addExpense: (input: CreateExpenseInput) => Promise<Expense>;
+    updateExpense: (input: UpdateExpenseInput) => Promise<Expense>;
     deleteExpense: (input: { expenseId: string; applyToFuture?: boolean }) => Promise<void>;
     getExpensesByMonthAndGroup: (
       budgetMonthId: string,
       group: 'needs' | 'wants' | 'savings',
-    ) => Promise<
-      Array<{
-        id: string;
-        budgetMonthId: string;
-        group: 'needs' | 'wants' | 'savings';
-        categoryId: string;
-        amount: number;
-        description: string;
-        recurringRuleId: string | null;
-        createdAt: string;
-        updatedAt: string;
-      }>
-    >;
-    getExpensesByYear: (budgetYearId: string) => Promise<
-      Array<{
-        id: string;
-        budgetMonthId: string;
-        group: 'needs' | 'wants' | 'savings';
-        categoryId: string;
-        amount: number;
-        description: string;
-        recurringRuleId: string | null;
-        createdAt: string;
-        updatedAt: string;
-      }>
-    >;
+    ) => Promise<Expense[]>;
+    getExpensesByYear: (budgetYearId: string) => Promise<Expense[]>;
     getCategoriesByGroup: (
       group: 'needs' | 'wants' | 'savings',
       options?: { includeInactive?: boolean },
@@ -315,7 +238,7 @@ describe('data/repositories IndexedDB integration', () => {
   it('should return latest year only when it has months', async () => {
     const { repositoryModule } = await loadModules();
 
-    await repositoryModule.indexedDbBudgetRepository.createBudgetYear({
+    await seedEmptyYear({
       monthlyIncome: 90_000,
       year: 2027,
       currency: 'EUR',
@@ -338,12 +261,12 @@ describe('data/repositories IndexedDB integration', () => {
   it('should return null as latest when all years are missing months', async () => {
     const { repositoryModule } = await loadModules();
 
-    await repositoryModule.indexedDbBudgetRepository.createBudgetYear({
+    await seedEmptyYear({
       monthlyIncome: 80_000,
       year: 2025,
       currency: 'USD',
     });
-    await repositoryModule.indexedDbBudgetRepository.createBudgetYear({
+    await seedEmptyYear({
       monthlyIncome: 90_000,
       year: 2026,
       currency: 'EUR',
@@ -379,7 +302,7 @@ describe('data/repositories IndexedDB integration', () => {
 
     await repositoryModule.indexedDbBudgetRepository.createYearWithAllocations(80_000, 2026, 'USD');
 
-    const newerWithoutMonths = await repositoryModule.indexedDbBudgetRepository.createBudgetYear({
+    const newerWithoutMonths = await seedEmptyYear({
       monthlyIncome: 150_000,
       year: 2026,
       currency: 'EUR',
@@ -395,7 +318,7 @@ describe('data/repositories IndexedDB integration', () => {
   it('should return null when searching for year without valid months', async () => {
     const { repositoryModule } = await loadModules();
 
-    await repositoryModule.indexedDbBudgetRepository.createBudgetYear({
+    await seedEmptyYear({
       monthlyIncome: 100_000,
       year: 2030,
       currency: 'USD',
@@ -409,7 +332,7 @@ describe('data/repositories IndexedDB integration', () => {
   it('should return null when budget month does not exist', async () => {
     const { repositoryModule } = await loadModules();
 
-    const budgetYear = await repositoryModule.indexedDbBudgetRepository.createBudgetYear({
+    const budgetYear = await seedEmptyYear({
       monthlyIncome: 100_000,
       year: 2026,
       currency: 'USD',
@@ -423,7 +346,7 @@ describe('data/repositories IndexedDB integration', () => {
   it('should return allocations sorted by group order even when inserted unordered', async () => {
     const { repositoryModule } = await loadModules();
 
-    const budgetYear = await repositoryModule.indexedDbBudgetRepository.createBudgetYear({
+    const budgetYear = await seedEmptyYear({
       monthlyIncome: 100_000,
       year: 2026,
       currency: 'USD',
@@ -465,7 +388,7 @@ describe('data/repositories IndexedDB integration', () => {
   it('should keep spent as zero when allocation is created', async () => {
     const { repositoryModule } = await loadModules();
 
-    const budgetYear = await repositoryModule.indexedDbBudgetRepository.createBudgetYear({
+    const budgetYear = await seedEmptyYear({
       monthlyIncome: 100_000,
       year: 2026,
       currency: 'USD',
@@ -489,7 +412,7 @@ describe('data/repositories IndexedDB integration', () => {
   it('should add expense to group spent and keep persistence', async () => {
     const { repositoryModule } = await loadModules();
 
-    const budgetYear = await repositoryModule.indexedDbBudgetRepository.createBudgetYear({
+    const budgetYear = await seedEmptyYear({
       monthlyIncome: 100_000,
       year: 2026,
       currency: 'USD',
@@ -513,13 +436,12 @@ describe('data/repositories IndexedDB integration', () => {
       allocated: 30_000,
     });
 
-    const updated = await repositoryModule.indexedDbBudgetRepository.addExpenseToAllocation({
+    await repositoryModule.indexedDbBudgetRepository.addExpense({
       budgetMonthId: budgetMonth.id,
       group: 'needs',
       amount: 12_345,
+      description: 'Compra',
     });
-
-    expect(updated.spent).toBe(12_345);
 
     const month = await repositoryModule.indexedDbBudgetRepository.getBudgetMonth(budgetYear.id, 4);
     expect(month).not.toBeNull();
@@ -532,7 +454,7 @@ describe('data/repositories IndexedDB integration', () => {
   it('should throw when adding expense to missing allocation', async () => {
     const { repositoryModule } = await loadModules();
 
-    const budgetYear = await repositoryModule.indexedDbBudgetRepository.createBudgetYear({
+    const budgetYear = await seedEmptyYear({
       monthlyIncome: 100_000,
       year: 2026,
       currency: 'USD',
@@ -545,10 +467,11 @@ describe('data/repositories IndexedDB integration', () => {
     });
 
     await expect(
-      repositoryModule.indexedDbBudgetRepository.addExpenseToAllocation({
+      repositoryModule.indexedDbBudgetRepository.addExpense({
         budgetMonthId: budgetMonth.id,
         group: 'needs',
         amount: 500,
+        description: 'Compra',
       }),
     ).rejects.toThrow(`Allocation not found for month ${budgetMonth.id} and group needs`);
   });
@@ -556,7 +479,7 @@ describe('data/repositories IndexedDB integration', () => {
   it('should create expense with description and list month expenses by group', async () => {
     const { repositoryModule } = await loadModules();
 
-    const budgetYear = await repositoryModule.indexedDbBudgetRepository.createBudgetYear({
+    const budgetYear = await seedEmptyYear({
       monthlyIncome: 100_000,
       year: 2026,
       currency: 'USD',
@@ -584,10 +507,12 @@ describe('data/repositories IndexedDB integration', () => {
       group: 'needs',
       amount: 12_345,
       description: 'Supermercado semanal',
+      date: '2026-05-04',
     });
 
     expect(created.description).toBe('Supermercado semanal');
     expect(created.amount).toBe(12_345);
+    expect(created.date).toBe('2026-05-04');
 
     await repositoryModule.indexedDbBudgetRepository.addExpense({
       budgetMonthId: budgetMonth.id,
@@ -615,6 +540,7 @@ describe('data/repositories IndexedDB integration', () => {
       );
 
     expect(needsExpenses).toHaveLength(2);
+    expect(needsExpenses.find((expense) => expense.id === created.id)?.date).toBe('2026-05-04');
     expect(needsExpenses.map((expense) => expense.description)).toEqual(
       expect.arrayContaining(['Supermercado semanal', 'Transporte']),
     );
@@ -648,10 +574,46 @@ describe('data/repositories IndexedDB integration', () => {
     ).toEqual([]);
   });
 
+  it('should list expenses by expense date and fall back to creation time', async () => {
+    const { repositoryModule } = await loadModules();
+    const repository = repositoryModule.indexedDbBudgetRepository;
+    const { months } = await repository.createYearWithAllocations(100_000, 2026, 'USD');
+    const budgetMonthId = months[5]!.id;
+
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      for (const [createdAt, description, date] of [
+        ['2026-06-10T10:00:00.000Z', 'Sin fecha', undefined],
+        ['2026-06-15T10:00:00.000Z', 'Dia 14 primero', '2026-06-14'],
+        ['2026-06-15T11:00:00.000Z', 'Dia 14 segundo', '2026-06-14'],
+        ['2026-06-15T12:00:00.000Z', 'Dia 3', '2026-06-03'],
+      ] as const) {
+        vi.setSystemTime(new Date(createdAt));
+        await repository.addExpense({
+          budgetMonthId,
+          group: 'needs',
+          amount: 1_000,
+          description,
+          date,
+        });
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+
+    const expenses = await repository.getExpensesByMonthAndGroup(budgetMonthId, 'needs');
+    expect(expenses.map((expense) => expense.description)).toEqual([
+      'Dia 14 segundo',
+      'Dia 14 primero',
+      'Sin fecha',
+      'Dia 3',
+    ]);
+  });
+
   it('should update and delete expense while keeping allocation spent in sync', async () => {
     const { repositoryModule } = await loadModules();
 
-    const budgetYear = await repositoryModule.indexedDbBudgetRepository.createBudgetYear({
+    const budgetYear = await seedEmptyYear({
       monthlyIncome: 100_000,
       year: 2026,
       currency: 'USD',
@@ -811,10 +773,18 @@ describe('data/repositories IndexedDB integration', () => {
       group: 'needs',
       amount: 10_000,
       description: 'Renta',
+      date: '2026-05-31',
       isRecurring: true,
     });
 
     expect(recurring.recurringRuleId).not.toBeNull();
+    expect(recurring.date).toBe('2026-05-31');
+    const [juneExpense] =
+      await repositoryModule.indexedDbBudgetRepository.getExpensesByMonthAndGroup(
+        result.months[5]!.id,
+        'needs',
+      );
+    expect(juneExpense?.date).toBe('2026-06-30');
 
     const month4Before = await repositoryModule.indexedDbBudgetRepository.getBudgetMonth(
       result.budgetYear.id,

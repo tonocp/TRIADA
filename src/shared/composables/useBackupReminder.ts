@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue';
+import { computed, readonly, ref } from 'vue';
 
 const LAST_BACKUP_KEY = 'triada-last-backup';
 const FIRST_SEEN_KEY = 'triada-first-seen';
@@ -21,9 +21,10 @@ function readNumber(key: string): number | null {
   }
 }
 
-function writeNumber(key: string, value: number): void {
+function writeNumber(key: string, value: number | null): void {
   try {
-    localStorage.setItem(key, String(value));
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, String(value));
   } catch {}
 }
 
@@ -31,9 +32,13 @@ const lastBackupAt = ref<number | null>(readNumber(LAST_BACKUP_KEY));
 const snoozedUntil = ref<number>(readNumber(SNOOZE_KEY) ?? 0);
 
 const storedFirstSeen = readNumber(FIRST_SEEN_KEY);
-const firstSeenAt = storedFirstSeen ?? Date.now();
+const firstSeenAt = ref(storedFirstSeen ?? Date.now());
 if (storedFirstSeen === null) {
-  writeNumber(FIRST_SEEN_KEY, firstSeenAt);
+  writeNumber(FIRST_SEEN_KEY, firstSeenAt.value);
+}
+
+function isPastLimit(reference: number, now: number): boolean {
+  return now - reference > REMINDER_AFTER_DAYS * DAY_MS;
 }
 
 export function isBackupReminderDue(params: {
@@ -45,8 +50,7 @@ export function isBackupReminderDue(params: {
   if (params.now < params.snoozedUntil) {
     return false;
   }
-  const reference = params.lastBackupAt ?? params.anchorAt;
-  return params.now - reference > REMINDER_AFTER_DAYS * DAY_MS;
+  return isPastLimit(params.lastBackupAt ?? params.anchorAt, params.now);
 }
 
 export function markBackedUp(at: number = Date.now()): void {
@@ -54,13 +58,26 @@ export function markBackedUp(at: number = Date.now()): void {
   writeNumber(LAST_BACKUP_KEY, at);
 }
 
+export function resetBackupReminder(): void {
+  firstSeenAt.value = Date.now();
+  lastBackupAt.value = null;
+  snoozedUntil.value = 0;
+  writeNumber(FIRST_SEEN_KEY, firstSeenAt.value);
+  writeNumber(LAST_BACKUP_KEY, null);
+  writeNumber(SNOOZE_KEY, null);
+}
+
 export function useBackupReminder() {
   return {
+    lastBackupAt: readonly(lastBackupAt),
+    backupStale: computed(
+      () => lastBackupAt.value === null || isPastLimit(lastBackupAt.value, Date.now()),
+    ),
     reminderDue: computed(() =>
       isBackupReminderDue({
         now: Date.now(),
         lastBackupAt: lastBackupAt.value,
-        anchorAt: firstSeenAt,
+        anchorAt: firstSeenAt.value,
         snoozedUntil: snoozedUntil.value,
       }),
     ),

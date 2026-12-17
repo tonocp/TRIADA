@@ -15,9 +15,3 @@ export interface CreateBudgetAllocationInput {
   group: GroupType;
   allocated: number;
 }
-
-export interface AddExpenseToAllocationInput {
-  budgetMonthId: string;
-  group: GroupType;
-  amount: number;
-}

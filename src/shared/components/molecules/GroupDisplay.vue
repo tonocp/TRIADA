@@ -125,7 +125,6 @@ const percentageLabel = computed(() => {
   background: var(--t-surface);
   border: 1.5px solid var(--t-border);
   box-shadow: var(--t-shadow-hard-sm);
-  margin-bottom: 0.75rem;
   --status: var(--group-color);
   --status-soft: var(--group-tint);
   --remaining-color: var(--t-ok);

@@ -22,6 +22,13 @@
       />
     </section>
 
+    <ExtendBudgetPanel
+      :year="activeYear"
+      :needed="!loading && !hasError && summary.plannedIncome === 0"
+      :exists="hasBudget"
+      @extended="loadYearSummary(activeYear)"
+    />
+
     <AppBanner
       v-if="reminderDue"
       class="year-summary-backup"
@@ -41,7 +48,7 @@
       <p>{{ t('dashboard.yearSummaryLoadError') }}</p>
     </div>
 
-    <template v-else>
+    <template v-else-if="hasBudget">
       <section class="budget-summary">
         <BudgetHero
           :label="
@@ -119,11 +126,11 @@
 <script setup lang="ts">
 import { initDatabase } from '@/data/database';
 import {
+  getActiveBudgetYear,
   getBudgetMonth,
   getBudgetYearByYear,
   getCategoriesByGroup,
   getExpensesByYear,
-  getLatestBudgetYear,
 } from '@/data/repositories';
 import { GROUP_ORDER, type Category, type CategoryId, type Expense } from '@/domain/entities';
 import { AppBanner, BudgetHero, GroupDisplay } from '@/shared/components/molecules';
@@ -133,6 +140,7 @@ import Button from 'primevue/button';
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
+import ExtendBudgetPanel from '../components/ExtendBudgetPanel.vue';
 import SpendTrend, { type TrendRow } from '../components/SpendTrend.vue';
 import TopCategories, { type TopCategoryEntry } from '../components/TopCategories.vue';
 import { categoryLabeller } from '../utils/categoryLabel';
@@ -148,9 +156,10 @@ const { reminderDue, snoozeReminder } = useBackupReminder();
 
 const groups = GROUP_ORDER;
 const activeYear = ref(new Date().getFullYear());
-const loading = ref(false);
+const loading = ref(true);
 const hasError = ref(false);
 const summary = ref(buildYearSummary([], activeYear.value));
+const hasBudget = computed(() => summary.value.months.some((month) => month.hasBudget));
 const yearExpenses = ref<Expense[]>([]);
 const categoryById = ref(new Map<CategoryId, Category>());
 
@@ -257,12 +266,18 @@ async function loadCategories(): Promise<void> {
 }
 
 onMounted(async () => {
-  await initDatabase();
+  try {
+    await initDatabase();
 
-  const latestYear = await getLatestBudgetYear();
-  activeYear.value = resolveRouteYear(latestYear?.year ?? activeYear.value);
+    const budgetYear = await getActiveBudgetYear();
+    activeYear.value = resolveRouteYear(budgetYear?.year ?? activeYear.value);
 
-  await Promise.all([loadCategories(), loadYearSummary(activeYear.value)]);
+    await Promise.all([loadCategories(), loadYearSummary(activeYear.value)]);
+  } catch (error) {
+    console.error('Failed to open annual summary', { error, year: activeYear.value });
+    hasError.value = true;
+    loading.value = false;
+  }
 });
 </script>
 
@@ -303,7 +318,7 @@ onMounted(async () => {
 }
 
 .groups-section {
-  margin-bottom: 1rem;
+  margin-bottom: 1.75rem;
 }
 
 .insights-section {

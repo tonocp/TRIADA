@@ -2,14 +2,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const exportDatabaseMock = vi.fn();
 const importDatabaseMock = vi.fn();
+const clearDatabaseMock = vi.fn();
 const markBackedUpMock = vi.fn();
+const resetBackupReminderMock = vi.fn();
 
 function mockModules(): void {
   vi.doMock('@/data/repositories', () => ({
+    clearDatabase: clearDatabaseMock,
     exportDatabase: exportDatabaseMock,
     importDatabase: importDatabaseMock,
   }));
-  vi.doMock('./useBackupReminder', () => ({ markBackedUp: markBackedUpMock }));
+  vi.doMock('./useBackupReminder', () => ({
+    markBackedUp: markBackedUpMock,
+    resetBackupReminder: resetBackupReminderMock,
+  }));
 }
 
 async function loadModule() {
@@ -115,5 +121,25 @@ describe('useDatabaseBackup - import', () => {
 
     expect(result).toEqual({ status: 'error', reason: 'bad schema version' });
     expect(markBackedUpMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('useDatabaseBackup - clear', () => {
+  it('should erase the data and restart the backup reminder', async () => {
+    clearDatabaseMock.mockResolvedValue(undefined);
+
+    expect(await (await loadModule()).useDatabaseBackup().clearData()).toEqual({
+      status: 'cleared',
+    });
+    expect(resetBackupReminderMock).toHaveBeenCalledOnce();
+  });
+
+  it('should report a failure and keep the backup reminder', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    clearDatabaseMock.mockRejectedValue(new Error('blocked'));
+
+    expect(await (await loadModule()).useDatabaseBackup().clearData()).toEqual({ status: 'error' });
+    expect(resetBackupReminderMock).not.toHaveBeenCalled();
+    log.mockRestore();
   });
 });

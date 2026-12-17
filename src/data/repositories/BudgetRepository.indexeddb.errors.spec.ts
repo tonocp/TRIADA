@@ -73,11 +73,10 @@ describe('data/repositories IndexedDB transaction failures', () => {
     const { indexedDbBudgetRepository } = await import('./BudgetRepository.indexeddb');
 
     await expect(
-      indexedDbBudgetRepository.createBudgetYear({
-        monthlyIncome: 100_000,
-        year: 2026,
-        currency: 'USD',
-        split: { needs: 50, wants: 30, savings: 20 },
+      indexedDbBudgetRepository.createBudgetAllocation({
+        budgetMonthId: 'month-1',
+        group: 'needs',
+        allocated: 50_000,
       }),
     ).rejects.toThrow('tx failed');
   });
