@@ -1,6 +1,16 @@
 <template>
   <div class="status-bar-backdrop" aria-hidden="true"></div>
   <div class="app-shell" :class="{ 'app-shell--nav': showNav }">
+    <AppBanner
+      v-if="!needRefresh && offer"
+      class="app-install"
+      :message="t(offer === 'native' ? 'pwa.installAvailable' : 'pwa.installInSafari')"
+      :action-label="offer === 'native' ? t('pwa.install') : undefined"
+      :dismiss-label="t('common.close')"
+      dismissible
+      @action="promptInstall"
+      @dismiss="dismiss"
+    />
     <RouterView v-slot="{ Component }">
       <Transition name="page" mode="out-in">
         <component :is="Component" />
@@ -22,6 +32,7 @@
 
 <script setup lang="ts">
 import { AppBanner, BottomNav } from '@/shared/components/molecules';
+import type { PwaInstall } from '@/shared/composables/usePwaInstall';
 import Toast from 'primevue/toast';
 import { useRegisterSW } from 'virtual:pwa-register/vue';
 import { computed } from 'vue';
@@ -32,6 +43,8 @@ const route = useRoute();
 const { t } = useI18n();
 const showNav = computed(() => route.meta.app === true);
 
+const { install } = defineProps<{ install: PwaInstall }>();
+const { offer, promptInstall, dismiss } = install;
 const { needRefresh, updateServiceWorker } = useRegisterSW();
 </script>
 
@@ -69,6 +82,10 @@ const { needRefresh, updateServiceWorker } = useRegisterSW();
 
 .app-shell--nav {
   padding-bottom: calc(var(--t-nav-height) + var(--t-safe-bottom));
+}
+
+.app-install {
+  margin: 0.75rem max(0.75rem, var(--t-safe-right)) 0 max(0.75rem, var(--t-safe-left));
 }
 
 .app-update {

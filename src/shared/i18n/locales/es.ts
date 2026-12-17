@@ -1,15 +1,15 @@
 export default {
   app: {
-    name: 'Triada',
-    welcome: 'Bienvenido a Triada',
+    name: 'TRIADA',
+    welcome: "Bienvenido a @:{'app.name'}",
     createBudgetSubtitle: 'Crea tu presupuesto anual en menos de 60 segundos',
     storageError: {
       title: 'Almacenamiento no disponible',
-      body: 'Triada guarda tu presupuesto en este dispositivo y necesita el almacenamiento local del navegador. Actívalo, cierra otras pestañas de Triada o sal del modo de navegación privada y vuelve a cargar la página.',
+      body: "@:{'app.name'} guarda tu presupuesto en este dispositivo y necesita el almacenamiento local del navegador. Actívalo, cierra otras pestañas de @:{'app.name'} o sal del modo de navegación privada y vuelve a cargar la página.",
     },
   },
   setup: {
-    title: 'Bienvenido a Triada',
+    title: "Bienvenido a @:{'app.name'}",
     subtitle: 'Crea tu presupuesto anual en menos de 60 segundos',
     monthlyIncome: 'Ingreso Mensual Neto',
     incomePlaceholder: '0.00',
@@ -202,7 +202,7 @@ export default {
     clearDataSubmit: 'Borrar todo',
     clearDataError: 'No se pudieron borrar los datos.',
     dataCleared: 'Datos borrados',
-    about: 'Triada · tus datos se guardan solo en este dispositivo',
+    about: "@:{'app.name'} · tus datos se guardan solo en este dispositivo",
   },
   nav: {
     addMovement: 'Añadir movimiento',
@@ -214,6 +214,10 @@ export default {
   pwa: {
     updateAvailable: 'Hay una versión nueva disponible.',
     reload: 'Recargar',
+    installAvailable: "Instala @:{'app.name'} para acceder más rápido.",
+    installInSafari:
+      "Para instalar @:{'app.name'}, toca Compartir y elige «Añadir a pantalla de inicio».",
+    install: 'Instalar',
   },
   common: {
     cancel: 'Cancelar',

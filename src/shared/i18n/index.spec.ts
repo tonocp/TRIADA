@@ -79,4 +79,21 @@ describe('shared/i18n index', () => {
     expect(() => setLocale('en')).not.toThrow();
     expect(getLocale()).toBe('en');
   });
+
+  it('should resolve the app name inside branded messages, including before punctuation', async () => {
+    localStorageMock.getItem.mockReturnValue(null);
+
+    const { i18n, setLocale } = await import('./index');
+    const { t } = i18n.global;
+
+    expect(t('setup.title')).toBe('Bienvenido a TRIADA');
+    expect(t('pwa.installInSafari')).toBe(
+      'Para instalar TRIADA, toca Compartir y elige «Añadir a pantalla de inicio».',
+    );
+    setLocale('en');
+    expect(t('app.storageError.body')).toContain('close other TRIADA tabs');
+    expect(t('pwa.installInSafari')).toBe(
+      'To install TRIADA, tap Share and choose “Add to Home Screen”.',
+    );
+  });
 });

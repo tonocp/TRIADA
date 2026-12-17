@@ -59,7 +59,7 @@ describe('useDatabaseBackup - export', () => {
     expect(result).toEqual({
       status: 'exported',
       via: 'file',
-      fileName: expect.stringMatching(/^triada-backup-\d{4}-\d{2}-\d{2}\.json$/),
+      fileName: expect.stringMatching(/^TRIADA-backup-\d{4}-\d{2}-\d{2}\.json$/),
     });
     expect(markBackedUpMock).toHaveBeenCalledOnce();
   });

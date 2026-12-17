@@ -8,6 +8,8 @@
   --t-nav-height: 4.5rem;
   --t-safe-top: env(safe-area-inset-top, 0px);
   --t-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --t-safe-left: env(safe-area-inset-left, 0px);
+  --t-safe-right: env(safe-area-inset-right, 0px);
 
   --t-bg: #f2f0ea;
   --t-surface: #ffffff;

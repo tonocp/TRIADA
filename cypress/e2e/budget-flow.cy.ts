@@ -547,12 +547,12 @@ describe('Budget flow', () => {
 
   it('should persist selected locale after reload', () => {
     cy.get('#language').select('English');
-    cy.contains('Welcome to Triada').should('be.visible');
+    cy.contains('Welcome to TRIADA').should('be.visible');
     cy.contains('button', 'Create Budget').should('be.visible');
 
     cy.reload();
 
-    cy.contains('Welcome to Triada').should('be.visible');
+    cy.contains('Welcome to TRIADA').should('be.visible');
     cy.contains('button', 'Create Budget').should('be.visible');
   });
 
