@@ -32,6 +32,17 @@
       >
         <template #action>
           <button
+            v-if="periodicExpenses.length"
+            id="manage-periodic"
+            type="button"
+            class="periodic-expenses-button"
+            aria-haspopup="dialog"
+            :aria-expanded="showPeriodicExpenses"
+            @click="showPeriodicExpenses = true"
+          >
+            {{ t('transaction.periodic') }}
+          </button>
+          <button
             id="manage-recurring"
             type="button"
             class="primary-action-button monthly-movements-button"
@@ -78,8 +89,9 @@
       :expense="editingExpense"
       :categories-by-group="categoriesByGroup"
       :category-label="categoryLabel"
-      :month-label="sheetMonthLabel"
-      :period="activePeriod"
+      :month-label="expenseMonthLabel"
+      :payment-date="editingPaymentDate"
+      :period="sheetPeriod"
       :busy="savingExpense"
       @submit="handleExpenseSubmit"
       @manage-categories="openManageCategories"
@@ -265,7 +277,7 @@
           <div class="expense-history-content">
             <div class="expense-history-top-row">
               <span class="expense-history-amount">{{ formatCurrencyValue(expense.amount) }}</span>
-              <div v-if="!expense.recurringRuleId" class="expense-history-actions">
+              <div v-if="!isMonthlyRecurring(expense)" class="expense-history-actions">
                 <Button
                   icon="pi pi-pencil"
                   text
@@ -293,7 +305,7 @@
             <div class="expense-history-meta-row">
               <span class="expense-history-date">{{ formatExpenseDate(expense) }}</span>
               <span v-if="expense.recurringRuleId" class="expense-history-recurring">
-                {{ t('dashboard.recurring') }}
+                {{ seriesLabel(expense) }}
               </span>
             </div>
           </div>
@@ -315,8 +327,14 @@
       :style="{ width: '90vw' }"
     >
       <p>{{ t('dashboard.confirmDeleteExpense') }}</p>
+      <PeriodicScopeField
+        v-if="deletingPaymentDate"
+        id="periodic-end-only-payment"
+        v-model="deleteScope.onlyMonth"
+        :date="deletingPaymentDate"
+      />
       <RecurringScopeFields
-        v-if="deletingExpenseIsRecurring"
+        v-else-if="deletingExpenseIsRecurring"
         id="recurring-end"
         v-model="deleteScope"
       />
@@ -364,6 +382,13 @@
       @edit="startExpenseEdit"
       @end="askExpenseDelete"
     />
+    <PeriodicExpensesDialog
+      v-model:visible="showPeriodicExpenses"
+      :expenses="periodicExpenses"
+      :category-label="expenseCategoryLabel"
+      @edit="openNextPayment($event, startExpenseEdit)"
+      @end="openNextPayment($event, askExpenseDelete)"
+    />
   </div>
 </template>
 
@@ -381,6 +406,7 @@ import {
   getBudgetMonth,
   getCategoriesByGroup,
   getExpensesByMonthAndGroup,
+  getPeriodicExpenses,
   softDeleteCategoryAndReassign,
   updateCategoryName as updateCategoryNameRecord,
   updateExpense as updateExpenseRecord,
@@ -389,6 +415,9 @@ import {
 import {
   GROUP_ORDER,
   compareGroups,
+  isMonthlyRecurring,
+  isPeriodicPayment,
+  periodOfDate,
   totalOneOffIncome,
   type BudgetAllocation,
   type BudgetMonth,
@@ -397,6 +426,7 @@ import {
   type CategoryId,
   type Expense,
   type GroupType,
+  type PeriodicExpense,
 } from '@/domain/entities';
 import { Input } from '@/shared/components/atoms';
 import { BudgetHero, GroupDisplay } from '@/shared/components/molecules';
@@ -404,8 +434,14 @@ import MonthField from '@/shared/components/molecules/MonthField.vue';
 import TransactionSheet from '@/shared/components/molecules/TransactionSheet.vue';
 import { useCurrency } from '@/shared/composables/useCurrency';
 import { getIntlLocale, getLocale } from '@/shared/i18n';
+import { formatCalendarDate } from '@/shared/utils/calendarDate';
 import { fromMinorUnits, isPositiveAmount, toMinorUnits } from '@/shared/utils/money';
-import { dateInPeriod, type Period } from '@/shared/utils/period';
+import {
+  currentPeriod,
+  dateInPeriod,
+  defaultDateInPeriod,
+  type Period,
+} from '@/shared/utils/period';
 import { useSwipe } from '@vueuse/core';
 import Button from 'primevue/button';
 import DatePicker from 'primevue/datepicker';
@@ -420,9 +456,12 @@ import MonthlyMovementsSheet, {
   type MonthlyMovement,
 } from '../components/MonthlyMovementsSheet.vue';
 import OneOffIncomePanel from '../components/OneOffIncomePanel.vue';
+import PeriodicExpensesDialog from '../components/PeriodicExpensesDialog.vue';
+import PeriodicScopeField from '../components/PeriodicScopeField.vue';
 import RecurringExpensesDialog from '../components/RecurringExpensesDialog.vue';
 import RecurringScopeFields, { type RecurringScope } from '../components/RecurringScopeFields.vue';
 import { categoryLabeller } from '../utils/categoryLabel';
+import { repeatLabel } from '../utils/repeatLabel';
 
 const route = useRoute();
 const router = useRouter();
@@ -445,6 +484,8 @@ const recurringSheet = ref(false);
 const showMonthlyMovements = ref(false);
 const showRecurringExpenses = ref(false);
 const recurringExpenses = ref<Expense[]>([]);
+const showPeriodicExpenses = ref(false);
+const periodicExpenses = ref<PeriodicExpense[]>([]);
 const savingExpense = ref(false);
 const sheetMode = ref<'add' | 'edit'>('add');
 const editingExpense = ref<Expense | null>(null);
@@ -493,9 +534,16 @@ function formatDate(value: Date | string, options: Intl.DateTimeFormatOptions): 
   return new Intl.DateTimeFormat(getIntlLocale(getLocale()), options).format(date);
 }
 
-const sheetMonthLabel = computed(() =>
-  formatDate(selectedPeriod.value, { month: 'long', year: 'numeric' }),
-);
+function monthLabelOf({ year, month }: Period): string {
+  return formatDate(new Date(year, month - 1, 1), { month: 'long', year: 'numeric' });
+}
+
+const sheetMonthLabel = computed(() => monthLabelOf(activePeriod.value));
+
+const editingPaymentDate = computed(() => paymentDateOf(editingExpense.value));
+const deletingPaymentDate = computed(() => paymentDateOf(expensePendingDelete.value));
+const sheetPeriod = computed(() => periodOfPayment(editingExpense.value));
+const expenseMonthLabel = computed(() => monthLabelOf(sheetPeriod.value));
 
 const allocations = computed<BudgetAllocation[]>(() => {
   return [...(budgetMonth.value?.allocations ?? [])].sort((left, right) =>
@@ -605,6 +653,8 @@ async function loadMonthData(): Promise<void> {
   const loadId = ++monthLoadId;
   monthLoaded.value = false;
   await resolveMonthData(loadId);
+  if (loadId !== monthLoadId) return;
+  periodicExpenses.value = await getPeriodicExpenses(defaultDateInPeriod(currentPeriod()));
   if (loadId === monthLoadId) monthLoaded.value = true;
 }
 
@@ -782,6 +832,7 @@ async function addExpense(payload: ExpenseSheetSubmit): Promise<void> {
       description: payload.description,
       date: payload.date,
       isRecurring: recurringSheet.value,
+      repeatMonths: payload.repeatMonths,
     });
 
     await refreshMonthData();
@@ -822,9 +873,41 @@ function openAddExpense(recurring = false): void {
   showExpenseSheet.value = true;
 }
 
+function paymentDateOf(expense: Expense | null): string | undefined {
+  return isPeriodicPayment(expense) ? formatCalendarDate(expense.date) : undefined;
+}
+
+function periodOfPayment(expense: Expense | null): Period {
+  return isPeriodicPayment(expense) ? periodOfDate(expense.date) : activePeriod.value;
+}
+
+function seriesLabel({ repeatMonths }: Expense): string {
+  return repeatMonths ? repeatLabel(t, repeatMonths) : t('dashboard.recurring');
+}
+
+async function openNextPayment(
+  series: PeriodicExpense,
+  open: (expense: Expense) => void,
+): Promise<void> {
+  try {
+    await ensureBudgetForMovement(series.nextDate, budgetYear.value);
+    const expense = await findRecurringOccurrence({
+      ruleId: series.id,
+      ...periodOfDate(series.nextDate),
+      onlyMonth: true,
+    });
+    if (!expense) throw new Error(`No payment on ${series.nextDate}`);
+    showPeriodicExpenses.value = false;
+    open(expense);
+  } catch (error) {
+    console.error('Failed to open the next payment', { ruleId: series.id, error });
+    toast.add({ severity: 'error', summary: t('transaction.periodicPaymentError'), life: 3000 });
+  }
+}
+
 function formatExpenseDate(expense: Expense): string {
   return expense.date
-    ? formatDate(expense.date, { dateStyle: 'medium', timeZone: 'UTC' })
+    ? formatCalendarDate(expense.date)
     : formatDate(expense.createdAt, { dateStyle: 'medium' });
 }
 
@@ -882,7 +965,7 @@ async function openRecurringExpenses(): Promise<void> {
       groups.map((group) => getExpensesByMonthAndGroup(id, group)),
     );
     if (budgetMonth.value?.id !== id) return;
-    recurringExpenses.value = expenses.flat().filter((expense) => expense.recurringRuleId !== null);
+    recurringExpenses.value = expenses.flat().filter(isMonthlyRecurring);
     showRecurringExpenses.value = true;
   } catch (error) {
     console.error('Failed to load recurring expenses', { id, error });
@@ -962,7 +1045,7 @@ async function saveExpenseEdit(payload: ExpenseSheetSubmit): Promise<void> {
 function askExpenseDelete(expense: Expense): void {
   showRecurringExpenses.value = false;
   expensePendingDelete.value = expense;
-  deleteScope.value = { period: activePeriod.value, onlyMonth: false };
+  deleteScope.value = { period: periodOfPayment(expense), onlyMonth: false };
   showDeleteExpenseConfirm.value = true;
 }
 
@@ -1054,7 +1137,7 @@ function categoryLabel(category: Category): string {
   return resolveCategoryLabel(category, category.id);
 }
 
-function expenseCategoryLabel(expense: Expense): string {
+function expenseCategoryLabel(expense: Pick<Expense, 'group' | 'categoryId'>): string {
   const category = categoriesByGroup.value[expense.group].find(
     (item) => item.id === expense.categoryId,
   );
@@ -1178,6 +1261,7 @@ async function confirmCategoryDelete(): Promise<void> {
     });
 
     await loadCategories();
+    await refreshMonthData();
 
     showDeleteCategoryConfirm.value = false;
     categoryPendingDelete.value = null;
@@ -1289,6 +1373,24 @@ onMounted(async () => {
 
 .budget-summary {
   margin-bottom: 1.5rem;
+}
+
+.periodic-expenses-button {
+  margin-inline-start: auto;
+  min-height: 2.75rem;
+  padding: 0.35rem 0.5rem;
+  border: 0;
+  background: transparent;
+  color: var(--t-accent);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.periodic-expenses-button:focus-visible {
+  outline: 2px solid var(--t-accent);
+  outline-offset: 2px;
 }
 
 .monthly-movements-button {

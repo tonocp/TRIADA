@@ -10,8 +10,17 @@ export interface Expense {
   description: string;
   date?: string;
   recurringRuleId: string | null;
+  repeatMonths?: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export function isMonthlyRecurring({ recurringRuleId, repeatMonths }: Expense): boolean {
+  return recurringRuleId !== null && !repeatMonths;
+}
+
+export function isPeriodicPayment(expense: Expense | null): expense is Expense & { date: string } {
+  return !!expense?.repeatMonths && !!expense.date;
 }
 
 export interface CreateExpenseInput {
@@ -22,6 +31,7 @@ export interface CreateExpenseInput {
   description: string;
   date?: string;
   isRecurring?: boolean;
+  repeatMonths?: number;
 }
 
 export interface UpdateExpenseInput {

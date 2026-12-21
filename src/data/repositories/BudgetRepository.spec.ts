@@ -12,6 +12,7 @@ const indexedDbRepositoryMock = {
   deleteExpense: vi.fn(),
   findRecurringOccurrence: vi.fn(),
   endRecurringSeries: vi.fn(),
+  getPeriodicExpenses: vi.fn(),
   updateMonthlyIncomeFromMonth: vi.fn(),
   updateBudgetSplitFromCurrentMonth: vi.fn(),
   getExpensesByMonthAndGroup: vi.fn(),

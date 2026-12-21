@@ -29,6 +29,13 @@ añadir) solo aparece en esas rutas. El manifest incluye el atajo "Añadir gasto
 
 - **Gasto**: importe, grupo, categoría, fecha, descripción opcional y, si se quiere,
   recurrente. El historial se ordena por fecha.
+- **Gasto periódico**: un gasto normal con "Repetir cada (meses)", cualquier número
+  entero (vacío o 0 = no se repite; 1 = recurrente mensual), por ejemplo 12 para un
+  seguro anual. Se muestra como
+  "Cada N meses" o, si son años enteros, "Cada año" / "Cada N años". Cada pago se registra entero en su mes,
+  sin prorratear. Se gestiona desde "Periódicos" en la vista Mes (aparece cuando hay
+  alguno activo), que muestra el próximo pago, o desde el historial. Al editarlo o
+  borrarlo se elige: solo ese pago o ese y los siguientes.
 - **Gasto recurrente**: se repite cada mes desde el de inicio. Al editarlo o borrarlo
   se elige el alcance: solo este mes o desde este mes en adelante.
 - **Ingreso puntual**: un ingreso extra fechado (paga extra, regalo...) que se
@@ -67,3 +74,13 @@ Decididas por el usuario el 2026-12-01:
 - Cuentas, nube o sincronización entre dispositivos.
 - Avisos por mes en la vista anual.
 - Consejos o mensajes de "lo estás haciendo bien/mal".
+
+## Posibles mejoras (sin decidir)
+
+- **Número de pagos de una serie**: un campo opcional "Número de pagos" en gastos
+  recurrentes y periódicos para que la serie termine sola tras el último (por ejemplo,
+  una financiación de 12 cuotas). Debe valer para ambos: el caso más típico es una
+  cuota mensual, que es un recurrente. Preferido frente a "hasta fecha" porque las
+  financiaciones se cuentan en cuotas; reutilizaría el fin de serie de "Dar de baja".
+  Opcional: mostrar "Cuota 3 de 12" en las listas.
+- **Ingresos puntuales que se repiten** (por ejemplo, pagas extra).

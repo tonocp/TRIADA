@@ -1,5 +1,6 @@
 import type { CategoryId } from './Category';
 import type { GroupType } from './Group';
+import { isSameCadence, type Cadence } from './Recurrence';
 
 export interface RecurringExpenseTemplate {
   group: GroupType;
@@ -7,13 +8,15 @@ export interface RecurringExpenseTemplate {
   amount: number;
   description: string;
   day: number;
+  cadence: Cadence;
 }
 
 function isLookAlike(left: RecurringExpenseTemplate, right: RecurringExpenseTemplate): boolean {
   return (
     left.group === right.group &&
     left.categoryId === right.categoryId &&
-    left.description === right.description
+    left.description === right.description &&
+    isSameCadence(left.cadence, right.cadence)
   );
 }
 

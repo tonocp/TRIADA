@@ -27,7 +27,31 @@
       type="date"
       required
     />
+    <PeriodicScopeField
+      v-else-if="paymentDate"
+      id="expense-only-payment"
+      v-model="scope.onlyMonth"
+      :date="paymentDate"
+    />
     <RecurringScopeFields v-else-if="recurring" id="expense-scope" v-model="scope" />
+    <template v-if="mode === 'add' && !recurring">
+      <TransactionField
+        id="expense-repeat"
+        v-model="repeatText"
+        :label="t('transaction.repeatEvery')"
+        :hint="t('common.optional')"
+        :placeholder="t('transaction.noRepeat')"
+        type="number"
+        inputmode="numeric"
+        min="0"
+        step="1"
+        :aria-invalid="!isRepeatValid"
+        aria-describedby="expense-repeat-error"
+      />
+      <p v-if="!isRepeatValid" id="expense-repeat-error" class="transaction-hint" role="alert">
+        {{ t('transaction.repeatInvalid') }}
+      </p>
+    </template>
     <div class="transaction-field" @keydown.esc="dismissCategoryOptions">
       <span id="expense-category-label" class="transaction-label">{{
         t('dashboard.category')
@@ -94,13 +118,14 @@
 
 <script setup lang="ts">
 import type { Category, CategoryId, Expense, GroupType } from '@/domain/entities';
-import { GROUP_ORDER, isCalendarDate } from '@/domain/entities';
+import { GROUP_ORDER, isCalendarDate, isRepeatInterval } from '@/domain/entities';
 import TransactionField from '@/shared/components/molecules/TransactionField.vue';
 import TransactionSheet from '@/shared/components/molecules/TransactionSheet.vue';
 import { fromMinorUnits, isPositiveAmount, toMinorUnits } from '@/shared/utils/money';
 import { defaultDateInPeriod, type Period } from '@/shared/utils/period';
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import PeriodicScopeField from './PeriodicScopeField.vue';
 import RecurringScopeFields, { type RecurringScope } from './RecurringScopeFields.vue';
 
 export interface ExpenseSheetSubmit {
@@ -110,6 +135,7 @@ export interface ExpenseSheetSubmit {
   description: string;
   date: string;
   scope: RecurringScope;
+  repeatMonths?: number;
 }
 
 const visible = defineModel<boolean>('visible', { required: true });
@@ -122,6 +148,7 @@ const props = defineProps<{
   period: Period;
   busy?: boolean;
   recurring?: boolean;
+  paymentDate?: string;
 }>();
 
 const emit = defineEmits<{
@@ -137,6 +164,17 @@ const amount = ref('');
 const description = ref('');
 const date = ref('');
 const scope = ref<RecurringScope>({ period: props.period, onlyMonth: false });
+const repeatText = ref<string | number>('');
+const repeatMonths = computed<number | undefined>(() => {
+  const months = Number(repeatText.value);
+  return months === 0 ? undefined : months;
+});
+const isRepeatValid = computed(
+  () =>
+    repeatMonths.value === undefined ||
+    repeatMonths.value === 1 ||
+    isRepeatInterval(repeatMonths.value),
+);
 const categoryId = ref<CategoryId | ''>('');
 const showCategoryOptions = ref(false);
 const categoryTrigger = useTemplateRef('categoryTrigger');
@@ -156,13 +194,14 @@ const isValid = computed(
   () =>
     isPositiveAmount(amount.value) &&
     !!selectedCategory.value &&
-    (props.mode === 'edit' || isCalendarDate(date.value)),
+    (props.mode === 'edit' || (isCalendarDate(date.value) && isRepeatValid.value)),
 );
 
 function reset(): void {
   showCategoryOptions.value = false;
   date.value = defaultDateInPeriod(props.period);
   scope.value = { period: props.period, onlyMonth: false };
+  repeatText.value = '';
   if (props.mode === 'edit' && props.expense) {
     amount.value = fromMinorUnits(props.expense.amount);
     description.value = props.expense.description;
@@ -214,6 +253,7 @@ function submit(): void {
     description: description.value.trim(),
     date: date.value,
     scope: scope.value,
+    repeatMonths: repeatMonths.value,
   });
 }
 </script>

@@ -82,6 +82,24 @@ Una regla (`recurring_expense_rules`) genera un gasto por mes con `recurring_rul
   descripción) con el periodo desde el que rigen. `recurringTermsAt(rule, periodo)`
   da los términos vigentes. Hoy viven en el adapter, no en `domain`.
 
+### Gastos periódicos
+
+Son la misma serie con `interval_months`: un entero mayor que 1, sin tope (ausente =
+mensual). Al crear el gasto, "cada 1 mes" se guarda como recurrente mensual y el
+repositorio rechaza cualquier otro valor no entero o menor que 1.
+Reglas en `src/domain/entities/Recurrence.ts`.
+
+- **Cadencia**: `occursIn` cuenta meses desde el inicio de la serie. Dos plazos a
+  distancia irregular (junio y noviembre) son dos series anuales.
+- **Próximo pago**: `getPeriodicExpenses(hoy)` lo calcula sin crear años. Salta los
+  pagos quitados o editados de forma individual y omite las series terminadas o
+  cortadas por un año independiente.
+- **`Expense.repeatMonths`** sale de la regla al leer el gasto (no se guarda en su
+  fila), así que los pagos antiguos de una serie terminada lo conservan.
+- **Editar o dar de baja desde la lista** abre el próximo pago; si cae en un año que
+  no existe, se crea con `ensureBudgetForMovement`.
+- **Sin cambio de cadencia**: para cambiarla se da de baja la serie y se crea otra.
+
 ## Presupuesto continuo
 
 Implementado en `ensureBudgetYear(year)` (adapter). Sustituye al antiguo panel de
@@ -93,7 +111,7 @@ Implementado en `ensureBudgetYear(year)` (adapter). Sustituye al antiguo panel d
   moneda y reparto; el año resultante queda con `continued: true`.
 - **Recurrentes**: pasan las reglas vivas al empezar el año, desde el último año
   "independiente" (no continuado). Si el borrador ya tiene una serie equivalente
-  (`recurringToCopy`: mismo grupo, categoría y descripción; primero con el mismo
+  (`recurringToCopy`: mismo grupo, categoría, descripción y cadencia; primero con el mismo
   importe), la serie del borrador manda y la de origen termina en diciembre.
 - **Años independientes**: un año configurado por su cuenta (no continuado) es un
   límite. Los cambios "desde este mes" de ingreso y las series nuevas recorren los

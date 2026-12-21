@@ -1,7 +1,6 @@
-export interface Period {
-  year: number;
-  month: number;
-}
+import type { Period } from '@/domain/entities';
+
+export type { Period };
 
 export function comparePeriods(left: Period, right: Period): number {
   return left.year - right.year || left.month - right.month;

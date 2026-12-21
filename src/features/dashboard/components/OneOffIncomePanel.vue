@@ -16,7 +16,7 @@
       <li v-for="entry in month.oneOffIncomes" :key="entry.id" class="income-row">
         <div class="income-details">
           <strong>{{ entry.description }}</strong>
-          <span>{{ formatDate(entry.date) }} · {{ formatCurrency(entry.amount) }}</span>
+          <span>{{ formatCalendarDate(entry.date) }} · {{ formatCurrency(entry.amount) }}</span>
         </div>
         <Button
           data-testid="edit-one-off-income"
@@ -151,7 +151,7 @@ import BudgetSplitEditor from '@/shared/components/molecules/BudgetSplitEditor.v
 import TransactionField from '@/shared/components/molecules/TransactionField.vue';
 import TransactionSheet from '@/shared/components/molecules/TransactionSheet.vue';
 import { useCurrency } from '@/shared/composables/useCurrency';
-import { getIntlLocale, getLocale } from '@/shared/i18n';
+import { formatCalendarDate } from '@/shared/utils/calendarDate';
 import { fromMinorUnits, isPositiveAmount, toMinorUnits } from '@/shared/utils/money';
 import { defaultDateInPeriod, type Period } from '@/shared/utils/period';
 import Button from 'primevue/button';
@@ -246,13 +246,6 @@ function toggleCustomSplit(): void {
   custom.value = !custom.value;
   if (custom.value && !editingId.value && targetSplit.value)
     customSplit.value = { ...targetSplit.value };
-}
-
-function formatDate(value: string): string {
-  return new Intl.DateTimeFormat(getIntlLocale(getLocale()), {
-    dateStyle: 'medium',
-    timeZone: 'UTC',
-  }).format(new Date(`${value}T00:00:00Z`));
 }
 
 function notifyError(key: string): void {

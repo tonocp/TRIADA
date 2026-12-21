@@ -21,6 +21,7 @@ export const {
   deleteExpense,
   findRecurringOccurrence,
   endRecurringSeries,
+  getPeriodicExpenses,
   updateMonthlyIncomeFromMonth,
   updateBudgetSplitFromCurrentMonth,
   getExpensesByMonthAndGroup,

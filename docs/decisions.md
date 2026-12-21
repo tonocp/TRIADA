@@ -7,6 +7,25 @@ Formato: **fecha — decisión.** Contexto y porqué. Consecuencias.
 
 ---
 
+### 2026-12-18 — Gastos periódicos como gasto normal que se repite
+
+Un gasto puntual puede repetirse cada N meses, con N entero positivo. Los
+"recurrentes" quedan solo para lo que ocurre todos los meses.
+
+- **Porqué**: un seguro anual se percibe como un gasto que vuelve, no como un
+  movimiento mensual. Por dentro comparten el mecanismo de series para no duplicar
+  edición, bajas y cambio de año.
+- **Sin prorrateo**: repartir el importe por meses registraría pagos que no han
+  ocurrido y podría contar dos veces lo ya ahorrado.
+- **Consecuencias**: el mes del pago puede salir en exceso; el importe futuro es el
+  último conocido; los pagos futuros de un año ya creado cuentan en su total, igual
+  que los mensuales. Los ingresos periódicos se dejaron para después.
+- **Cada N meses, no una lista cerrada**: la primera versión ofrecía 2, 3, 6, 12 y 24
+  y se quedaba corta (por ejemplo, cada 4 meses). Se acepta cualquier entero sin tope:
+  0 o vacío es "no se repite" y 1 se guarda como recurrente mensual, para no tener dos
+  formas de lo mismo. Meses concretos del año (junio y noviembre) siguen siendo dos
+  series anuales.
+
 ### 2026-12-17 — Presupuesto continuo en lugar de "extender al año siguiente"
 
 Sustituye a la decisión del 2026-12-16 sobre crear el año siguiente. Al abrir un año

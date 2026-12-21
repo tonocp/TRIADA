@@ -441,7 +441,12 @@ describe('Budget flow', () => {
   });
 
   it('should create a budget in setup and land on the year view', () => {
+    cy.contains('Crea tu presupuesto en menos de 60 segundos').should('be.visible');
     createBudget('1000');
+
+    cy.get('.p-toast')
+      .should('contain.text', 'Presupuesto creado')
+      .and('not.contain.text', String(new Date().getFullYear()));
 
     cy.contains('Resumen anual').should('be.visible');
     cy.contains('Ingreso anual planificado').should('be.visible');
@@ -827,6 +832,93 @@ describe('Budget flow', () => {
     expectMonthSpent(8, '60,00 €');
     expectMonthSpent(9, '0,00 €');
     expectMonthSpent(10, '60,00 €');
+  });
+
+  it('repeats an expense every year and manages it from its next payment', () => {
+    cy.viewport(320, 568);
+    freezeMidJune();
+    createBudget('1000');
+    goToMonth();
+    cy.get('.budget-summary').should('be.visible');
+    cy.get('#manage-periodic').should('not.exist');
+
+    openAddExpense();
+    cy.get('#expense-amount').clear().type('600');
+    cy.get('#expense-description').type('Seguro');
+    cy.get('#expense-date').type('2026-03-10');
+    cy.get('#expense-repeat').should('have.attr', 'placeholder', 'No se repite').type('2.5');
+    cy.get('#expense-submit').should('be.disabled');
+    cy.contains('.expense-sheet', 'Indica un número entero de meses').should('be.visible');
+    cy.get('#expense-repeat').clear().type('0');
+    cy.get('#expense-submit').should('be.enabled');
+    cy.get('#expense-repeat').clear().type('12');
+    cy.get('#expense-submit').should('be.enabled');
+    expectEdgeToEdgeTransactionSheet();
+    submitAddExpense();
+
+    cy.get('#manage-periodic').click();
+    cy.contains('[data-testid="periodic-expense"]', 'Próximo pago: 10 mar 2027').should('be.visible');
+    cy.get('[data-testid="edit-periodic-expense"]').click();
+    cy.contains('.expense-sheet', 'marzo de 2027').should('be.visible');
+    cy.contains('.expense-sheet', 'Solo el pago del 10 mar 2027').should('be.visible');
+    cy.get('#expense-only-payment').should('not.be.checked');
+    cy.get('#expense-amount').clear().type('650');
+    submitAddExpense();
+
+    cy.get('#manage-periodic').click();
+    cy.contains('[data-testid="periodic-expense"]', '650,00 €').should('be.visible');
+    cy.get('[data-testid="end-periodic-expense"]').click();
+    cy.get('#periodic-end-only-payment').should('not.be.checked');
+    cy.get('#confirm-expense-delete').should('contain.text', 'Dar de baja').click();
+    cy.contains('.p-toast', 'Gasto eliminado').should('be.visible');
+    cy.get('#manage-periodic').should('not.exist');
+
+    cy.visit('/month?year=2027&month=3');
+    cy.get('.budget-summary .triad-ring-value').should('have.text', '0,00 €');
+    expectMonthSpent(4, '0,00 €');
+    expectMonthSpent(3, '600,00 €');
+    openRecurringExpenses();
+    cy.contains('.p-dialog:visible', 'No hay gastos recurrentes').should('be.visible');
+    cy.contains('.p-dialog:visible', 'Gastos recurrentes').find('.p-dialog-close-button').click();
+    cy.get('.group-display[data-group="needs"]').click();
+    cy.contains('.expense-history-recurring', 'Cada año').should('be.visible');
+  });
+
+  it('shows the replacement category in the periodic list after deleting the original', () => {
+    freezeMidJune();
+    createBudget('1000');
+    openAddExpense();
+    cy.get('#expense-category').click();
+    cy.contains('#expense-category-options button', 'Alimentación').click();
+    cy.get('#expense-amount').clear().type('600');
+    cy.get('#expense-repeat').type('4');
+    submitAddExpense();
+
+    openAddExpense();
+    cy.get('[data-testid="open-manage-categories"]').click();
+    cy.contains('[data-testid^="category-row-"]', 'Alimentación')
+      .find('[data-testid^="delete-category-"]')
+      .click();
+    cy.get('#confirm-category-delete').click();
+    cy.contains('.p-toast', 'Categoría eliminada').should('be.visible');
+    cy.contains('.p-dialog-footer button', 'Cerrar').click();
+    cy.contains('.expense-sheet button', 'Cancelar').click();
+    cy.get('.p-dialog').should('not.exist');
+
+    cy.get('#manage-periodic').click();
+    cy.get('[data-testid="periodic-expense"]')
+      .should('contain.text', 'Vivienda')
+      .and('contain.text', 'Cada 4 meses')
+      .and('not.contain.text', 'Alimentación');
+  });
+
+  it('opens the expense sheet in a year outside the four-digit range', () => {
+    createBudget('1000');
+
+    cy.visit('/month?year=999&month=1');
+    cy.get('.budget-empty').should('be.visible');
+    openAddExpense();
+    cy.contains('.expense-sheet', 'enero de 999').should('be.visible');
   });
 
   it('should end a recurring expense from a month it no longer has', () => {

@@ -28,6 +28,12 @@ describe('RecurringScopeFields', () => {
     });
   });
 
+  it('does not limit the change to the current year', () => {
+    const { hint } = mountFields(false).findComponent(MonthField).props();
+
+    expect(hint).toBe('Se aplica al mes completo y a los siguientes.');
+  });
+
   it('changes the month without losing the single-month choice', () => {
     const wrapper = mountFields(true);
     const next = { year: 2026, month: 4 };

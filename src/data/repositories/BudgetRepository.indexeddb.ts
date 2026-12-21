@@ -21,26 +21,31 @@ import type {
   Expense,
   FindRecurringOccurrenceInput,
   OneOffIncome,
+  PeriodicExpense,
   RecurringExpenseTemplate,
   SaveOneOffIncomeInput,
   UpdateExpenseInput,
   UpdateMonthlyIncomeFromMonthInput,
 } from '@/domain/entities';
 import {
+  allocateBudget,
+  compareGroups,
   DEFAULT_CATEGORIES,
   DEFAULT_CATEGORIES_BY_GROUP,
   DEFAULT_GROUP_SPLIT,
   GROUP_ORDER,
-  allocateBudget,
-  compareGroups,
   isBudgetSplit,
   isDefaultCategoryId,
+  isRepeatInterval,
   isValidCategoryForGroup,
   isValidOneOffIncomeFields,
+  occurrenceAt,
+  occursIn,
   oneOffIncomeShares,
   parseBudgetSplit,
   periodOfDate,
   recurringToCopy,
+  type Cadence,
   type GroupType,
 } from '@/domain/entities';
 import type { SupportedCurrency } from '@/shared/composables/useCurrency';
@@ -124,6 +129,7 @@ interface RecurringExpenseRuleRow extends RecurringTerms {
   end_year: number | null;
   end_month: number | null;
   day?: number;
+  interval_months?: number;
   revisions?: RecurringRevision[];
   created_at: string;
   updated_at: string;
@@ -328,6 +334,25 @@ function recurringTermsAt(rule: RecurringExpenseRuleRow, period: Period): Recurr
   );
 }
 
+function cadenceOf(rule: RecurringExpenseRuleRow): Cadence {
+  return {
+    start: { year: rule.start_year, month: rule.start_month },
+    intervalMonths: rule.interval_months ?? 1,
+  };
+}
+
+function independentYearsOf(years: BudgetYearRow[], months: BudgetMonthRow[]): BudgetYearRow[] {
+  const withIncome = new Set(
+    months.filter((month) => month.monthly_income > 0).map((month) => month.budget_year_id),
+  );
+  return years.filter(({ id, continued }) => !continued && withIncome.has(id));
+}
+
+function hasEndedBy(rule: RecurringExpenseRuleRow, period: Period): boolean {
+  if (rule.end_year === null) return false;
+  return comparePeriods(period, { year: rule.end_year, month: rule.end_month ?? 0 }) > 0;
+}
+
 const planStores = [
   indexedDbStores.budgetYears,
   indexedDbStores.budgetMonths,
@@ -392,14 +417,19 @@ async function findRecurringExpenseRuleById(
   return row ?? null;
 }
 
-async function readExpenseRowsByRuleId(ruleId: string): Promise<ExpenseRow[]> {
+async function readExpenseRowsByRuleId(...ruleIds: string[]): Promise<ExpenseRow[]> {
   const db = await getIndexedDb();
   const tx = db.transaction(indexedDbStores.budgetExpenses, 'readonly');
-  const store = tx.objectStore(indexedDbStores.budgetExpenses);
-  const index = store.index(indexedDbIndexes.expensesByRule);
-  const rows = (await requestToPromise(index.getAll(IDBKeyRange.only(ruleId)))) as ExpenseRow[];
+  const index = tx
+    .objectStore(indexedDbStores.budgetExpenses)
+    .index(indexedDbIndexes.expensesByRule);
+  const rows = await Promise.all(
+    ruleIds.map(
+      (ruleId) => requestToPromise(index.getAll(IDBKeyRange.only(ruleId))) as Promise<ExpenseRow[]>,
+    ),
+  );
   await transactionDone(tx);
-  return rows;
+  return rows.flat();
 }
 
 function mapAllocationRow(row: BudgetAllocationRow): BudgetAllocation {
@@ -428,7 +458,7 @@ function mapMonthRow(row: BudgetMonthRow, allocations: BudgetAllocation[]): Budg
   };
 }
 
-function mapExpenseRow(row: ExpenseRow): Expense {
+function mapExpenseRow(row: ExpenseRow, rules: RecurringExpenseRuleRow[]): Expense {
   return {
     id: row.id,
     budgetMonthId: row.budget_month_id,
@@ -438,6 +468,7 @@ function mapExpenseRow(row: ExpenseRow): Expense {
     description: row.description,
     date: row.date,
     recurringRuleId: row.recurring_rule_id ?? null,
+    repeatMonths: rules.find(({ id }) => id === row.recurring_rule_id)?.interval_months,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -514,6 +545,13 @@ function endRuleBefore(
     end_month: end.month,
     updated_at: getCurrentTimestamp(),
   };
+}
+
+async function toExpenses(rows: ExpenseRow[]): Promise<Expense[]> {
+  const rules = rows.some(({ recurring_rule_id }) => recurring_rule_id)
+    ? await readAllRecurringExpenseRules()
+    : [];
+  return rows.map((row) => mapExpenseRow(row, rules));
 }
 
 async function readAllBudgetMonths(): Promise<BudgetMonthRow[]> {
@@ -672,7 +710,10 @@ function buildAllocationRow(
 }
 
 function buildRecurringSeries(
-  template: Omit<RecurringExpenseTemplate, 'day'> & { day?: number },
+  template: Omit<RecurringExpenseTemplate, 'day' | 'cadence'> & {
+    day?: number;
+    repeatMonths?: number;
+  },
   start: BudgetMonthRow,
   months: BudgetMonthRow[],
   now: string,
@@ -688,24 +729,30 @@ function buildRecurringSeries(
     updated_at: now,
   };
 
+  const rule: RecurringExpenseRuleRow = {
+    ...fields,
+    id: ruleId,
+    budget_year_id: start.budget_year_id,
+    start_year: start.year,
+    start_month: start.month,
+    end_year: null,
+    end_month: null,
+    day: day ?? 0,
+  };
+  if (template.repeatMonths) rule.interval_months = template.repeatMonths;
+
+  const cadence = cadenceOf(rule);
   return {
-    rule: {
-      ...fields,
-      id: ruleId,
-      budget_year_id: start.budget_year_id,
-      start_year: start.year,
-      start_month: start.month,
-      end_year: null,
-      end_month: null,
-      day: day ?? 0,
-    },
-    expenses: months.map((month) => ({
-      ...fields,
-      id: generateUUID(),
-      budget_month_id: month.id,
-      recurring_rule_id: ruleId,
-      date: day === undefined ? undefined : dateInPeriod(month, day),
-    })),
+    rule,
+    expenses: months
+      .filter((month) => occursIn(cadence, month))
+      .map((month) => ({
+        ...fields,
+        id: generateUUID(),
+        budget_month_id: month.id,
+        recurring_rule_id: ruleId,
+        date: day === undefined ? undefined : dateInPeriod(month, day),
+      })),
   };
 }
 
@@ -898,9 +945,10 @@ export const indexedDbBudgetRepository: BudgetRepository = {
         const allocationsBySlot = new Map(
           allocations.map((record) => [`${record.budget_month_id}|${record.group}`, record]),
         );
-        const latestIndependentYear =
-          prior.find((month) => !years.find((row) => row.id === month.budget_year_id)?.continued)
-            ?.year ?? source.year;
+        const latestIndependentYear = independentYearsOf(years, prior).reduce(
+          (last, row) => Math.max(last, row.year),
+          0,
+        );
         const toTemplate = (rule: RecurringExpenseRuleRow) => {
           const terms = recurringTermsAt(rule, { year, month: 1 });
           return {
@@ -910,6 +958,7 @@ export const indexedDbBudgetRepository: BudgetRepository = {
             amount: terms.amount,
             description: terms.description,
             day: rule.day ?? legacyDays.get(rule.id) ?? 0,
+            cadence: cadenceOf(rule),
           };
         };
         const incoming = rules
@@ -956,8 +1005,8 @@ export const indexedDbBudgetRepository: BudgetRepository = {
           monthsStore.put(updated);
           const allocated = allocateBudget(updated.monthly_income, updated.split ?? split);
           const spent = { needs: 0, wants: 0, savings: 0 };
-          for (const { rule, day } of recurring) {
-            if (rule.end_year === year && month > (rule.end_month ?? 0)) continue;
+          for (const { rule, day, cadence } of recurring) {
+            if (hasEndedBy(rule, updated) || !occursIn(cadence, updated)) continue;
             const { group, category_id, amount, description } = recurringTermsAt(rule, updated);
             const expense: ExpenseRow = {
               id: generateUUID(),
@@ -1137,7 +1186,12 @@ export const indexedDbBudgetRepository: BudgetRepository = {
       await assertActiveCategoryForGroup(input.group, categoryId);
     }
 
-    if (!input.isRecurring) {
+    const repeatMonths = input.repeatMonths === 1 ? undefined : input.repeatMonths;
+    if (repeatMonths !== undefined && !isRepeatInterval(repeatMonths)) {
+      throw new Error(`Invalid repeat interval: ${repeatMonths}`);
+    }
+
+    if (!input.isRecurring && input.repeatMonths === undefined) {
       const row: ExpenseRow = {
         id: generateUUID(),
         budget_month_id: input.budgetMonthId,
@@ -1152,7 +1206,7 @@ export const indexedDbBudgetRepository: BudgetRepository = {
       };
 
       await saveExpenses([{ after: row }]);
-      return mapExpenseRow(row);
+      return mapExpenseRow(row, []);
     }
 
     const [allMonths, allYears] = await Promise.all([readAllBudgetMonths(), readAllBudgetYears()]);
@@ -1183,6 +1237,7 @@ export const indexedDbBudgetRepository: BudgetRepository = {
         amount: input.amount,
         description: input.description,
         day: input.date ? Number(input.date.slice(8)) : undefined,
+        repeatMonths,
       },
       targetMonth,
       futureMonths,
@@ -1193,7 +1248,7 @@ export const indexedDbBudgetRepository: BudgetRepository = {
       rule,
     );
 
-    return mapExpenseRow(expenses[0]!);
+    return mapExpenseRow(expenses[0]!, [rule]);
   },
 
   async getExpensesByMonthAndGroup(budgetMonthId: string, group: GroupType): Promise<Expense[]> {
@@ -1201,13 +1256,11 @@ export const indexedDbBudgetRepository: BudgetRepository = {
 
     const rows = await readExpenseRowsByMonthAndGroup(budgetMonthId, group);
 
-    return rows
-      .map(mapExpenseRow)
-      .sort(
-        (left, right) =>
-          toTimestamp(right.date ?? right.createdAt) - toTimestamp(left.date ?? left.createdAt) ||
-          toTimestamp(right.createdAt) - toTimestamp(left.createdAt),
-      );
+    return (await toExpenses(rows)).sort(
+      (left, right) =>
+        toTimestamp(right.date ?? right.createdAt) - toTimestamp(left.date ?? left.createdAt) ||
+        toTimestamp(right.createdAt) - toTimestamp(left.createdAt),
+    );
   },
 
   async getExpensesByYear(budgetYearId: string): Promise<Expense[]> {
@@ -1220,7 +1273,7 @@ export const indexedDbBudgetRepository: BudgetRepository = {
     );
     const rows = await readAllBudgetExpenses();
 
-    return rows.filter((row) => monthIds.has(row.budget_month_id)).map(mapExpenseRow);
+    return toExpenses(rows.filter((row) => monthIds.has(row.budget_month_id)));
   },
 
   async updateExpense(input: UpdateExpenseInput): Promise<Expense> {
@@ -1262,13 +1315,13 @@ export const indexedDbBudgetRepository: BudgetRepository = {
         rule && start ? reviseRule(rule, start, changes, now) : null,
       );
 
-      return mapExpenseRow({ ...existing, ...changes });
+      return mapExpenseRow({ ...existing, ...changes }, rule ? [rule] : []);
     }
 
     const updatedRow: ExpenseRow = { ...existing, ...changes, recurring_rule_id: null };
     await saveExpenses([{ before: existing, after: updatedRow }]);
 
-    return mapExpenseRow(updatedRow);
+    return mapExpenseRow(updatedRow, []);
   },
 
   async deleteExpense(input: DeleteExpenseInput): Promise<void> {
@@ -1296,9 +1349,10 @@ export const indexedDbBudgetRepository: BudgetRepository = {
   async findRecurringOccurrence(input: FindRecurringOccurrenceInput): Promise<Expense | null> {
     await initIndexedDb();
 
-    const [months, series] = await Promise.all([
+    const [months, series, rule] = await Promise.all([
       readAllBudgetMonths(),
       readExpenseRowsByRuleId(input.ruleId),
+      findRecurringExpenseRuleById(input.ruleId),
     ]);
     const candidates = months
       .filter((month) =>
@@ -1307,7 +1361,7 @@ export const indexedDbBudgetRepository: BudgetRepository = {
       .sort(comparePeriods);
     for (const month of candidates) {
       const match = series.find((expense) => expense.budget_month_id === month.id);
-      if (match) return mapExpenseRow(match);
+      if (match) return mapExpenseRow(match, rule ? [rule] : []);
     }
     return null;
   },
@@ -1332,6 +1386,70 @@ export const indexedDbBudgetRepository: BudgetRepository = {
       endRuleBefore(rule, input),
     );
     return true;
+  },
+
+  async getPeriodicExpenses(today: string): Promise<PeriodicExpense[]> {
+    await initIndexedDb();
+
+    const rules = (await readAllRecurringExpenseRules()).filter((rule) => rule.interval_months);
+    if (rules.length === 0) return [];
+
+    const [years, months, series] = await Promise.all([
+      readAllBudgetYears(),
+      readAllBudgetMonths(),
+      readExpenseRowsByRuleId(...rules.map(({ id }) => id)),
+    ]);
+    const independentYears = independentYearsOf(years, months);
+    const plannedYearIds = new Set(
+      [...years.filter(({ continued }) => continued), ...independentYears].map(({ id }) => id),
+    );
+    const plannedPeriods = new Set(
+      months
+        .filter((month) => plannedYearIds.has(month.budget_year_id))
+        .map(({ year, month }) => `${year}-${month}`),
+    );
+    const monthsById = new Map(months.map((month) => [month.id, month]));
+    const paidPeriods = new Set(
+      series.map(({ recurring_rule_id, budget_month_id }) => {
+        const month = monthsById.get(budget_month_id);
+        return `${recurring_rule_id}|${month?.year}-${month?.month}`;
+      }),
+    );
+
+    const nextDateOf = (rule: RecurringExpenseRuleRow): string | null => {
+      const cadence = cadenceOf(rule);
+      const limit = independentYears
+        .filter(({ year }) => year > rule.start_year)
+        .reduce((first, { year }) => Math.min(first, year), Infinity);
+      for (let index = 0; ; index++) {
+        const period = occurrenceAt(cadence, index);
+        if (period.year >= limit || hasEndedBy(rule, period)) return null;
+        const date = dateInPeriod(period, rule.day || 1);
+        const key = `${period.year}-${period.month}`;
+        const wasRemoved = plannedPeriods.has(key) && !paidPeriods.has(`${rule.id}|${key}`);
+        if (date >= today && !wasRemoved) return date;
+      }
+    };
+
+    return rules
+      .flatMap((rule) => {
+        const { id, interval_months: intervalMonths } = rule;
+        const nextDate = nextDateOf(rule);
+        if (!intervalMonths || !nextDate) return [];
+        const terms = recurringTermsAt(rule, periodOfDate(nextDate));
+        return [
+          {
+            id,
+            group: terms.group,
+            categoryId: terms.category_id,
+            amount: terms.amount,
+            description: terms.description,
+            intervalMonths,
+            nextDate,
+          },
+        ];
+      })
+      .sort((left, right) => left.nextDate.localeCompare(right.nextDate));
   },
 
   async getAllocationsByMonth(budgetMonthId: string): Promise<BudgetAllocation[]> {

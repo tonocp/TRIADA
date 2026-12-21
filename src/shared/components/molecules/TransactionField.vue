@@ -11,7 +11,7 @@
 <script setup lang="ts">
 defineOptions({ inheritAttrs: false });
 defineProps<{ id: string; label: string; hint?: string }>();
-const value = defineModel<string>({ required: true });
+const value = defineModel<string | number>({ required: true });
 </script>
 
 <style scoped>

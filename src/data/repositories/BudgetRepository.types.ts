@@ -15,6 +15,7 @@ import type {
   FindRecurringOccurrenceInput,
   GroupType,
   OneOffIncome,
+  PeriodicExpense,
   SaveOneOffIncomeInput,
   UpdateCategoryNameInput,
   UpdateExpenseInput,
@@ -37,6 +38,7 @@ export interface BudgetRepository {
   deleteExpense(input: DeleteExpenseInput): Promise<void>;
   findRecurringOccurrence(input: FindRecurringOccurrenceInput): Promise<Expense | null>;
   endRecurringSeries(input: EndRecurringSeriesInput): Promise<boolean>;
+  getPeriodicExpenses(today: string): Promise<PeriodicExpense[]>;
   updateMonthlyIncomeFromMonth(input: UpdateMonthlyIncomeFromMonthInput): Promise<void>;
   updateBudgetSplitFromCurrentMonth(split: BudgetSplit): Promise<void>;
   getExpensesByMonthAndGroup(budgetMonthId: string, group: GroupType): Promise<Expense[]>;

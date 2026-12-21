@@ -8,4 +8,5 @@ export * from './Expense';
 export * from './Group';
 export * from './GroupBalance';
 export * from './OneOffIncome';
+export * from './Recurrence';
 export * from './RecurringContinuation';
