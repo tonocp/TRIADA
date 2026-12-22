@@ -1,6 +1,6 @@
 import { GROUP_ORDER, type BudgetMonth, type GroupType } from '@/domain/entities';
 import { describe, expect, it } from 'vitest';
-import { annualSpendingProgress, buildYearSummary } from './yearSummary';
+import { annualSpendingProgress, buildYearSummary, spendingPercent } from './yearSummary';
 
 function createMonth(
   month: number,
@@ -151,6 +151,15 @@ describe('buildYearSummary', () => {
       wants: { allocated: 30_000, spent: 10_000 },
       savings: { allocated: 20_000, spent: 5_000 },
     });
+  });
+});
+
+describe('spendingPercent', () => {
+  it('rounds what was spent against the income and is zero without income', () => {
+    expect(spendingPercent(0, 254_000)).toBe(0);
+    expect(spendingPercent(84_000, 254_000)).toBe(33);
+    expect(spendingPercent(300_000, 254_000)).toBe(118);
+    expect(spendingPercent(5_000, 0)).toBe(0);
   });
 });
 

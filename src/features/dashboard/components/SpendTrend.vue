@@ -59,7 +59,7 @@ function segHeight(row: TrendRow, group: GroupType): number {
   border-radius: var(--t-r-md);
   background: var(--t-surface);
   box-shadow: var(--t-shadow-hard-sm);
-  padding: 0.9rem;
+  padding: var(--t-card-pad);
 }
 
 .spend-trend-chart {

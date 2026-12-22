@@ -4,7 +4,6 @@ import {
   addExpense,
   createYearWithAllocations,
   deleteExpense,
-  endRecurringSeries,
   ensureBudgetForMovement,
   ensureBudgetYear,
   exportDatabase,
@@ -13,7 +12,7 @@ import {
   getBudgetYearByYear,
   getExpensesByMonthAndGroup,
   getExpensesByYear,
-  getPeriodicExpenses,
+  getRecurringExpenses,
   importDatabase,
   updateExpense,
 } from './BudgetRepository';
@@ -33,6 +32,12 @@ async function addPeriodic(date: string, repeatMonths: number, amount = 60_000):
   });
 }
 
+async function endFrom(first: Expense, year: number): Promise<void> {
+  await ensureBudgetYear(year);
+  const payment = await findRecurringOccurrence({ ruleId: first.recurringRuleId!, year, month: 3 });
+  await deleteExpense({ expenseId: payment!.id, applyToFuture: true });
+}
+
 async function payments(year: number): Promise<[string | undefined, number][]> {
   const budget = (await ensureBudgetYear(year))!;
   const expenses = await getExpensesByYear(budget.id);
@@ -47,7 +52,7 @@ async function needsSpent(year: number, month: number): Promise<number> {
   return record.allocations.find(({ group }) => group === 'needs')!.spent;
 }
 
-describe('periodic expenses', () => {
+describe('repeating expenses', () => {
   beforeEach(async () => {
     openFakeDatabase();
     await createYearWithAllocations(200_000, 2026, 'EUR');
@@ -100,7 +105,9 @@ describe('periodic expenses', () => {
       '2026-11-05',
       '2026-12-05',
     ]);
-    expect(await getPeriodicExpenses(TODAY)).toEqual([]);
+    expect(await getRecurringExpenses(TODAY)).toMatchObject([
+      { intervalMonths: 1, nextDate: '2027-01-05' },
+    ]);
   });
 
   it('refuses an invalid interval', async () => {
@@ -120,20 +127,32 @@ describe('periodic expenses', () => {
   it('tells how often an expense repeats wherever it is read', async () => {
     const first = await addPeriodic('2026-03-10', 12);
     const [read] = await getExpensesByMonthAndGroup(first.budgetMonthId, 'needs');
-    const scope = { ruleId: first.recurringRuleId!, year: 2026, month: 3, onlyMonth: true };
+    const scope = { ruleId: first.recurringRuleId!, year: 2026, month: 3 };
 
     expect(first.repeatMonths).toBe(12);
     expect(read?.repeatMonths).toBe(12);
     expect((await findRecurringOccurrence(scope))?.repeatMonths).toBe(12);
 
-    await endRecurringSeries({ ruleId: first.recurringRuleId!, year: 2027, month: 3 });
+    await endFrom(first, 2027);
     const detail = { expenseId: first.id, amount: 1_000, description: '' };
-    expect((await updateExpense(detail)).repeatMonths).toBe(12);
+    expect((await updateExpense({ ...detail, applyToFuture: true })).repeatMonths).toBe(12);
     const detached = await updateExpense({ ...detail, applyToFuture: false });
     expect(detached.repeatMonths).toBeUndefined();
   });
 
-  it('lists each series with its next payment, even in a year not created yet', async () => {
+  it('takes the payment day of an old series without one from its payments', async () => {
+    await addPeriodic('2026-03-25', 1);
+    const backup = await exportDatabase();
+    backup.data.recurring_expense_rules = backup.data.recurring_expense_rules.map((row) => {
+      const { day: _, ...rule } = row as Record<string, unknown>;
+      return rule;
+    });
+    await importDatabase(backup);
+
+    expect(await getRecurringExpenses(TODAY)).toMatchObject([{ nextDate: '2026-12-25' }]);
+  });
+
+  it('lists every series, monthly ones included, by its next payment, even in a year not created yet', async () => {
     const yearly = await addPeriodic('2026-03-10', 12);
     await addPeriodic('2026-12-18', 6, 5_000);
     await addExpense({
@@ -142,11 +161,12 @@ describe('periodic expenses', () => {
       amount: 1_000,
       description: 'Luz',
       date: '2026-03-01',
-      isRecurring: true,
+      repeatMonths: 1,
     });
 
-    expect(await getPeriodicExpenses(TODAY)).toEqual([
+    expect(await getRecurringExpenses(TODAY)).toEqual([
       expect.objectContaining({ amount: 5_000, intervalMonths: 6, nextDate: '2026-12-18' }),
+      expect.objectContaining({ description: 'Luz', intervalMonths: 1, nextDate: '2027-01-01' }),
       {
         id: yearly.recurringRuleId,
         group: 'needs',
@@ -167,9 +187,13 @@ describe('periodic expenses', () => {
       ruleId: first.recurringRuleId!,
       year: 2027,
       month: 3,
-      onlyMonth: true,
     });
-    await updateExpense({ expenseId: next!.id, amount: 65_000, description: 'Seguro' });
+    await updateExpense({
+      expenseId: next!.id,
+      amount: 65_000,
+      description: 'Seguro',
+      applyToFuture: true,
+    });
 
     expect(await payments(2026)).toEqual([['2026-03-10', 60_000]]);
     expect(await payments(2027)).toEqual([['2027-03-10', 65_000]]);
@@ -183,20 +207,19 @@ describe('periodic expenses', () => {
       ruleId: first.recurringRuleId!,
       year: 2027,
       month: 3,
-      onlyMonth: true,
     });
     await deleteExpense({ expenseId: next!.id, applyToFuture: false });
 
     expect(await payments(2027)).toEqual([]);
-    expect(await getPeriodicExpenses(TODAY)).toMatchObject([{ nextDate: '2028-03-10' }]);
+    expect(await getRecurringExpenses(TODAY)).toMatchObject([{ nextDate: '2028-03-10' }]);
     expect(await payments(2028)).toEqual([['2028-03-10', 60_000]]);
   });
 
   it('has no next payment once it has ended', async () => {
     const first = await addPeriodic('2026-03-10', 12);
-    await endRecurringSeries({ ruleId: first.recurringRuleId!, year: 2027, month: 3 });
+    await endFrom(first, 2027);
 
-    expect(await getPeriodicExpenses(TODAY)).toEqual([]);
+    expect(await getRecurringExpenses(TODAY)).toEqual([]);
     expect(await payments(2026)).toHaveLength(1);
     expect(await payments(2027)).toEqual([]);
   });
@@ -206,14 +229,14 @@ describe('periodic expenses', () => {
     await createYearWithAllocations(250_000, 2027, 'EUR');
 
     expect(await payments(2028)).toEqual([]);
-    expect(await getPeriodicExpenses(TODAY)).toEqual([]);
+    expect(await getRecurringExpenses(TODAY)).toEqual([]);
   });
 
   it('survives a backup', async () => {
     await addPeriodic('2026-03-10', 12);
     await importDatabase(JSON.parse(JSON.stringify(await exportDatabase())));
 
-    expect(await getPeriodicExpenses(TODAY)).toMatchObject([{ intervalMonths: 12 }]);
+    expect(await getRecurringExpenses(TODAY)).toMatchObject([{ intervalMonths: 12 }]);
     expect(await payments(2027)).toEqual([['2027-03-10', 60_000]]);
   });
 });

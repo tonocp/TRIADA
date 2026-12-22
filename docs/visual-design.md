@@ -27,6 +27,26 @@ estados (`--t-ok`, `--t-warn`, `--t-over`, `--t-over-strong`...).
 
 `--t-over-strong` (`#B4232A`, 6,5:1 con blanco) es el rojo de exceso definitivo.
 
+### Escala de espaciado
+
+Todas las tarjetas de Año, Mes y Ajustes usan la misma escala; no se escriben
+márgenes a mano entre tarjetas.
+
+| Token | Valor | Uso |
+|---|---|---|
+| `--t-space-stack` | 12 px | Entre tarjetas del mismo tipo (grupos, meses) |
+| `--t-space-block` | 16 px | Entre bloques distintos (título, selector, tarjeta principal, grupos) |
+| `--t-space-section` | 24 px | Antes de cada sección con título (`.page-section`) |
+| `--t-card-pad` | 16 px | Margen interior de toda tarjeta |
+
+Clases compartidas en `style.css`: `.page-header` (título de vista), `.page-section` y
+`.section-heading` (título de sección). Las listas de Recurrentes, Ingresos puntuales
+e historial de gastos son un único componente, `MovementList`: tarjeta con filas
+separadas por una línea fina; concepto en negrita, "importe · detalle" en texto
+secundario (importe en negro, detalle en gris) y etiquetas de categoría y
+frecuencia. La tarjeta principal mantiene a propósito
+esquina de 12 px y sombra de 4 px para destacar. Un E2E mide estas distancias.
+
 ## Color por grupo
 
 `src/assets/groups.css` define `[data-group='needs'|'wants'|'savings']` →
@@ -41,6 +61,16 @@ esas variables en vez de clases por grupo.
 - Atoms propios (`Button`, `Card`, `Input`) envuelven PrimeVue donde hace falta el
   estilo de la app. Algunos campos (descripción, importe) son `<input>` nativos con
   tokens, a propósito, por el aspecto brutalista y el teclado numérico.
+
+## Cabeceras de Año y Mes
+
+- Las dos vistas comparten estructura: título (`.page-header`), selector de periodo
+  en tarjeta con flechas (`.period-switcher`, `.period-label`, en `style.css`) y
+  `BudgetHero` con el anillo a 150 px.
+- En `BudgetHero` la etiqueta y la cifra van juntas a la izquierda. En Mes, a la
+  derecha, las líneas "Nómina X ✎" y "Puntuales (N) X ✎" con los importes
+  alineados; si no caben (cifras muy largas o pantallas de menos de 390 px), bajan
+  debajo de la cifra.
 
 ## Móvil
 

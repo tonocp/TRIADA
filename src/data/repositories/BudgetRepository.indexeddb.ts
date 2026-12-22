@@ -17,11 +17,10 @@ import type {
   CreateBudgetYearInput,
   CreateExpenseInput,
   DeleteExpenseInput,
-  EndRecurringSeriesInput,
   Expense,
   FindRecurringOccurrenceInput,
   OneOffIncome,
-  PeriodicExpense,
+  RecurringExpense,
   RecurringExpenseTemplate,
   SaveOneOffIncomeInput,
   UpdateExpenseInput,
@@ -29,6 +28,7 @@ import type {
 } from '@/domain/entities';
 import {
   allocateBudget,
+  canRepeatEvery,
   compareGroups,
   DEFAULT_CATEGORIES,
   DEFAULT_CATEGORIES_BY_GROUP,
@@ -36,7 +36,6 @@ import {
   GROUP_ORDER,
   isBudgetSplit,
   isDefaultCategoryId,
-  isRepeatInterval,
   isValidCategoryForGroup,
   isValidOneOffIncomeFields,
   occurrenceAt,
@@ -57,8 +56,6 @@ import {
   type BudgetDatabaseSnapshotData,
 } from './BudgetRepository.snapshot';
 import type { BudgetRepository } from './BudgetRepository.types';
-
-const APP_VERSION = '0.0.1';
 
 interface BudgetYearRow {
   id: string;
@@ -1186,12 +1183,12 @@ export const indexedDbBudgetRepository: BudgetRepository = {
       await assertActiveCategoryForGroup(input.group, categoryId);
     }
 
-    const repeatMonths = input.repeatMonths === 1 ? undefined : input.repeatMonths;
-    if (repeatMonths !== undefined && !isRepeatInterval(repeatMonths)) {
-      throw new Error(`Invalid repeat interval: ${repeatMonths}`);
+    if (input.repeatMonths !== undefined && !canRepeatEvery(input.repeatMonths)) {
+      throw new Error(`Invalid repeat interval: ${input.repeatMonths}`);
     }
+    const repeatMonths = input.repeatMonths === 1 ? undefined : input.repeatMonths;
 
-    if (!input.isRecurring && input.repeatMonths === undefined) {
+    if (input.repeatMonths === undefined) {
       const row: ExpenseRow = {
         id: generateUUID(),
         budget_month_id: input.budgetMonthId,
@@ -1308,7 +1305,7 @@ export const indexedDbBudgetRepository: BudgetRepository = {
       updated_at: now,
     };
 
-    if (existing.recurring_rule_id && input.applyToFuture !== false) {
+    if (existing.recurring_rule_id && input.applyToFuture) {
       const { start, rule, following } = await loadSeriesFrom(existing, existing.recurring_rule_id);
       await saveExpenses(
         following.map((before) => ({ before, after: { ...before, ...changes } })),
@@ -1333,7 +1330,7 @@ export const indexedDbBudgetRepository: BudgetRepository = {
       throw new Error(`Expense not found with id ${input.expenseId}`);
     }
 
-    if (existing.recurring_rule_id && input.applyToFuture !== false) {
+    if (existing.recurring_rule_id && input.applyToFuture) {
       const { start, rule, following } = await loadSeriesFrom(existing, existing.recurring_rule_id);
       await saveExpenses(
         following.map((before) => ({ before })),
@@ -1354,44 +1351,17 @@ export const indexedDbBudgetRepository: BudgetRepository = {
       readExpenseRowsByRuleId(input.ruleId),
       findRecurringExpenseRuleById(input.ruleId),
     ]);
-    const candidates = months
-      .filter((month) =>
-        input.onlyMonth ? comparePeriods(month, input) === 0 : comparePeriods(month, input) >= 0,
-      )
-      .sort(comparePeriods);
-    for (const month of candidates) {
-      const match = series.find((expense) => expense.budget_month_id === month.id);
-      if (match) return mapExpenseRow(match, rule ? [rule] : []);
-    }
-    return null;
+    const monthIds = new Set(
+      months.filter((month) => comparePeriods(month, input) === 0).map(({ id }) => id),
+    );
+    const match = series.find((expense) => monthIds.has(expense.budget_month_id));
+    return match ? mapExpenseRow(match, rule ? [rule] : []) : null;
   },
 
-  async endRecurringSeries(input: EndRecurringSeriesInput): Promise<boolean> {
+  async getRecurringExpenses(today: string): Promise<RecurringExpense[]> {
     await initIndexedDb();
 
-    const rule = await findRecurringExpenseRuleById(input.ruleId);
-    if (!rule || rule.start_year > input.year || rule.end_year !== null) return false;
-
-    const [months, expenses] = await Promise.all([
-      readAllBudgetMonths(),
-      readExpenseRowsByRuleId(input.ruleId),
-    ]);
-    const futureIds = new Set(
-      months.filter((month) => comparePeriods(month, input) >= 0).map(({ id }) => id),
-    );
-    await saveExpenses(
-      expenses
-        .filter((expense) => futureIds.has(expense.budget_month_id))
-        .map((before) => ({ before })),
-      endRuleBefore(rule, input),
-    );
-    return true;
-  },
-
-  async getPeriodicExpenses(today: string): Promise<PeriodicExpense[]> {
-    await initIndexedDb();
-
-    const rules = (await readAllRecurringExpenseRules()).filter((rule) => rule.interval_months);
+    const rules = await readAllRecurringExpenseRules();
     if (rules.length === 0) return [];
 
     const [years, months, series] = await Promise.all([
@@ -1409,22 +1379,31 @@ export const indexedDbBudgetRepository: BudgetRepository = {
         .map(({ year, month }) => `${year}-${month}`),
     );
     const monthsById = new Map(months.map((month) => [month.id, month]));
-    const paidPeriods = new Set(
-      series.map(({ recurring_rule_id, budget_month_id }) => {
-        const month = monthsById.get(budget_month_id);
-        return `${recurring_rule_id}|${month?.year}-${month?.month}`;
-      }),
-    );
+    const paidPeriods = new Set<string>();
+    const latestDayByRule = new Map<string, number>();
+    for (const { recurring_rule_id, budget_month_id, date } of series) {
+      const month = monthsById.get(budget_month_id);
+      paidPeriods.add(`${recurring_rule_id}|${month?.year}-${month?.month}`);
+      const day = Number(date?.slice(8) ?? 0);
+      latestDayByRule.set(
+        recurring_rule_id!,
+        Math.max(latestDayByRule.get(recurring_rule_id!) ?? 0, day),
+      );
+    }
+
+    const paymentDayOf = (rule: RecurringExpenseRuleRow): number =>
+      rule.day || latestDayByRule.get(rule.id) || 1;
 
     const nextDateOf = (rule: RecurringExpenseRuleRow): string | null => {
       const cadence = cadenceOf(rule);
+      const day = paymentDayOf(rule);
       const limit = independentYears
         .filter(({ year }) => year > rule.start_year)
         .reduce((first, { year }) => Math.min(first, year), Infinity);
       for (let index = 0; ; index++) {
         const period = occurrenceAt(cadence, index);
         if (period.year >= limit || hasEndedBy(rule, period)) return null;
-        const date = dateInPeriod(period, rule.day || 1);
+        const date = dateInPeriod(period, day);
         const key = `${period.year}-${period.month}`;
         const wasRemoved = plannedPeriods.has(key) && !paidPeriods.has(`${rule.id}|${key}`);
         if (date >= today && !wasRemoved) return date;
@@ -1433,18 +1412,17 @@ export const indexedDbBudgetRepository: BudgetRepository = {
 
     return rules
       .flatMap((rule) => {
-        const { id, interval_months: intervalMonths } = rule;
         const nextDate = nextDateOf(rule);
-        if (!intervalMonths || !nextDate) return [];
+        if (!nextDate) return [];
         const terms = recurringTermsAt(rule, periodOfDate(nextDate));
         return [
           {
-            id,
+            id: rule.id,
             group: terms.group,
             categoryId: terms.category_id,
             amount: terms.amount,
             description: terms.description,
-            intervalMonths,
+            intervalMonths: rule.interval_months ?? 1,
             nextDate,
           },
         ];
@@ -1784,7 +1762,7 @@ export const indexedDbBudgetRepository: BudgetRepository = {
         expense_categories: expenseCategories,
         one_off_incomes: incomes,
       },
-      APP_VERSION,
+      __APP_VERSION__,
     );
   },
 

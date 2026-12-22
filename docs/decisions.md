@@ -7,6 +7,87 @@ Formato: **fecha — decisión.** Contexto y porqué. Consecuencias.
 
 ---
 
+### 2026-12-21 — Recurrentes y periódicos unificados
+
+Sustituye en parte a la decisión del 2026-12-18: ya no hay "periódicos" aparte. Un
+gasto recurrente es cualquier gasto que se repite cada N meses, y 1 es mensual.
+
+- **Porqué**: por dentro ya eran la misma serie y, con la frecuencia libre, solo los
+  separaba la interfaz: dos botones, dos listas, dos hojas y dos formas de editar.
+- **Una entrada para crear**: solo "Registrar gasto", con "Repetir cada (meses)". La
+  lista de recurrentes es solo para gestionar; si está vacía, explica cómo crear uno.
+- **Alcance por pago, no por mes**: editar o eliminar parte de un pago, desde la
+  lista (próximo pago) o desde el historial, que ahora permite tocar también los
+  mensuales. El alcance por defecto depende del camino (ver "Dos caminos" más
+  abajo).
+- **La nómina sale de la hoja de recurrentes**: se edita desde una línea fija
+  "Nómina X ✎" bajo el total de la cabecera del mes. Se probó con el lápiz sobre el
+  total, pero con ingresos puntuales prometía editar 2.300 € y abría 1.800 €; la
+  línea solo cuando hay puntuales se descartó porque mueve el sitio de editar.
+  Se probó también "✎ Editar" al otro extremo de la línea; el lápiz junto a la
+  cifra basta y la relaciona con lo que edita. La hoja intermedia "Movimientos
+  mensuales" desaparece y el botón "Recurrentes" abre la lista directamente.
+- **Mes con la misma cabecera que Año**: título "Presupuesto mensual", selector en
+  tarjeta como el del año, etiqueta y cifra juntas y anillo del mismo tamaño. Lo
+  único propio de Mes es la línea de la nómina (y la de puntuales).
+- **Títulos "Presupuesto mensual / anual" y cifra "Ingresos mensuales / anuales"**:
+  sustituyen a "Resumen…", "Ingreso Mensual", "Ingreso anual planificado" e
+  "Ingresos totales…". La etiqueta ya no cambia según haya puntuales: la línea de
+  nómina ya distingue la parte fija. Se probó "Presupuesto del mes" como etiqueta de
+  la cifra y se movió al título.
+- **Anillo del mes sin "de X"**: repetía la cifra de justo encima; ahora muestra el %
+  registrado, como el del año.
+- **Ingresos puntuales dentro de la tarjeta**: la lista suelta bajo la tarjeta
+  (añadida el 2026-12-14 con los ingresos puntuales) tenía un tercer estilo, quedaba
+  separada de la cifra que explica y escondía el importe. Ahora una línea
+  "Puntuales (N) total ✎" bajo la nómina, alineada con ella, abre la lista en un
+  diálogo. Se quitó también la frase "Habitual: X · Puntuales: Y", que repetía la
+  línea de nómina.
+- **Un solo componente para las listas de movimientos** (`MovementList`):
+  Recurrentes, Puntuales y el historial de gastos dejan sus marcados propios y el
+  borde fino de 1 px de PrimeVue. Fila compacta: concepto, "importe · detalle" y, si
+  hay, etiquetas de categoría y frecuencia. El importe va en negro con peso normal,
+  y la fecha en gris: se probó en negrita roja (gasto) y verde (ingreso), pero el
+  rojo se confundía con el de "excedido".
+  Si un gasto no tiene concepto, la categoría ocupa su lugar y no se repite como
+  etiqueta. El título del historial ya no lleva el número de gastos ("Gastos de
+  Necesidades") y el diálogo pierde el botón "Cerrar" (queda la ✕).
+- **Escala de espaciado única** (`--t-space-stack/block/section`, `--t-card-pad`): una
+  auditoría encontró 16 px vs 24 px entre la tarjeta principal y los grupos según la
+  vista, cuatro márgenes interiores distintos y dos estilos de título de sección. Año
+  gana el título "Meses" sobre la cuadrícula y Ajustes usa el mismo título de vista.
+- **"Gastos recurrentes" pasa de botón en Mes a sección en Año**: la lista no
+  depende del mes (todas las series, de todos los grupos, con su próximo pago) y es
+  una vista de conjunto. Se descartó quitarla porque el historial solo enseña los
+  pagos de ese mes y grupo: un seguro anual no aparecería hasta su mes. Antes se
+  probó como botón secundario con borde en la cabecera del mes. Editar o eliminar
+  desde Año abre la hoja o el diálogo en Año (`ExpenseEditor`, compartido con Mes);
+  se descartó llevar al mes del pago porque sacaba de la vista en la que se estaba.
+- **Nómina y puntuales a la derecha de la cifra**, donde estaba "Recurrentes". La
+  cabecera de `BudgetHero` deja de aceptar una acción.
+- **Un solo verbo, "Eliminar"**: sustituye a "Borrar" y "Dar de baja" en toda la
+  app. Lo que aclaraba "dar de baja" (los pagos anteriores se conservan) lo dice el
+  texto del diálogo.
+- **Dos caminos para editar o eliminar un recurrente**, según dónde se esté. Desde
+  Año se cambia el compromiso (sube la luz): siempre desde el próximo pago en
+  adelante, sin casilla, y la hoja cambia el mes por "Desde el …". Desde el mes se
+  corrige lo ocurrido (esta factura fue distinta): por defecto solo ese pago, con
+  "Aplicar también a los pagos siguientes". Sustituye a la casilla única "Solo el
+  pago del…", desmarcada por defecto en los dos sitios, que obligaba a pensar el
+  alcance cada vez y en el mes cambiaba los pagos futuros sin querer. "Toda la
+  serie" nunca reescribe pagos pasados: el historial y los meses cerrados no
+  cambian.
+- **Sin tope de meses**: se probó limitar a 12 porque "cada 13 meses" no responde a
+  ningún gasto real, pero dejaba fuera lo bienal o más espaciado (ITV,
+  renovaciones). Se prefirió admitir valores raros a impedir casos reales.
+- **Contador − / + en vez de campo libre**: garantiza enteros en todas las
+  plataformas sin poner tope. Se descartó la rueda nativa de iOS porque exige una
+  lista cerrada (volvería el tope) y en Android y escritorio es una lista larga. A
+  la derecha se lee la duración ("2 años y 5 meses") para que 29 se entienda.
+- **Consecuencias**: se pierde el selector "desde el mes X"; para cambiar desde un
+  mes concreto se abre ese mes y se edita su pago. Se pierde el atajo de crear un
+  recurrente con 1 mes ya puesto.
+
 ### 2026-12-18 — Gastos periódicos como gasto normal que se repite
 
 Un gasto puntual puede repetirse cada N meses, con N entero positivo. Los

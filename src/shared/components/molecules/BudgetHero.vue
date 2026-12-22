@@ -1,10 +1,39 @@
 <template>
   <div class="budget-hero">
     <div class="budget-hero-head">
-      <span class="budget-hero-label">{{ label }}</span>
-      <slot name="action" />
+      <div class="budget-hero-title">
+        <span class="budget-hero-label">{{ label }}</span>
+        <span class="budget-hero-income">{{ formatCurrencyValue(income) }}</span>
+      </div>
+      <div v-if="salary !== undefined" class="budget-hero-sources">
+        <button
+          id="edit-monthly-income"
+          type="button"
+          class="budget-hero-source"
+          :aria-label="`${t('dashboard.editMonthlyIncome')} (${formatCurrencyValue(salary)})`"
+          @click="emit('edit-income')"
+        >
+          <span class="budget-hero-source-label">{{ t('dashboard.salary') }}</span>
+          <strong>{{ formatCurrencyValue(salary) }}</strong>
+          <i class="pi pi-pencil" aria-hidden="true"></i>
+        </button>
+        <button
+          v-if="oneOff"
+          id="manage-one-off-incomes"
+          type="button"
+          class="budget-hero-source"
+          aria-haspopup="dialog"
+          :aria-label="t('oneOffIncome.editList', { total: formatCurrencyValue(oneOff.total) })"
+          @click="emit('edit-one-off')"
+        >
+          <span class="budget-hero-source-label">{{
+            t('oneOffIncome.line', { count: oneOff.count })
+          }}</span>
+          <strong>{{ formatCurrencyValue(oneOff.total) }}</strong>
+          <i class="pi pi-pencil" aria-hidden="true"></i>
+        </button>
+      </div>
     </div>
-    <span class="budget-hero-income">{{ formatCurrencyValue(income) }}</span>
 
     <ul v-if="overages.length" class="budget-overages">
       <li v-for="{ group, excess } in overages" :key="group">
@@ -23,7 +52,7 @@
 
     <TriadaRing
       :buckets="buckets"
-      :size="ringSize"
+      :size="150"
       :caption="ringCaption"
       :value="ringValue"
       :sub="ringSub"
@@ -67,19 +96,18 @@ interface HeroBucket {
   allocated: number;
 }
 
-const props = withDefaults(
-  defineProps<{
-    label: string;
-    income: number;
-    buckets: HeroBucket[];
-    ringCaption: string;
-    ringValue: string;
-    ringSub?: string;
-    ringSize?: number;
-    showAllocated?: boolean;
-  }>(),
-  { ringSize: 196 },
-);
+const props = defineProps<{
+  label: string;
+  income: number;
+  buckets: HeroBucket[];
+  ringCaption: string;
+  ringValue: string;
+  ringSub?: string;
+  showAllocated?: boolean;
+  salary?: number;
+  oneOff?: { count: number; total: number };
+}>();
+const emit = defineEmits<{ 'edit-income': []; 'edit-one-off': [] }>();
 
 const { t } = useI18n();
 const { formatCurrency: formatCurrencyValue } = useCurrency();
@@ -110,14 +138,21 @@ const sharePercent = computed<Record<GroupType, number> | null>(() => {
   border: 1.5px solid var(--t-border);
   border-radius: var(--t-r-lg);
   box-shadow: var(--t-shadow-hard);
-  padding: 1rem;
+  padding: var(--t-card-pad);
 }
 
 .budget-hero-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.25rem 0.5rem;
+  margin-bottom: 0.85rem;
+}
+
+.budget-hero-title {
+  display: grid;
+  min-width: 0;
 }
 
 .budget-hero-label {
@@ -129,12 +164,48 @@ const sharePercent = computed<Record<GroupType, number> | null>(() => {
 }
 
 .budget-hero-income {
-  display: block;
   font-size: 1.35rem;
   font-weight: 700;
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
-  margin-bottom: 0.85rem;
+}
+
+.budget-hero-sources {
+  display: grid;
+  grid-template-columns: max-content max-content max-content;
+  column-gap: 0.3rem;
+}
+
+.budget-hero-source {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: 1.75rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--t-ink-muted);
+  font-family: inherit;
+  font-size: 0.8rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.budget-hero-source strong {
+  color: var(--t-ink);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.budget-hero-source .pi-pencil {
+  color: var(--t-accent);
+  font-size: 0.8rem;
+}
+
+.budget-hero-source:focus-visible {
+  outline: 2px solid var(--t-accent);
+  outline-offset: 2px;
 }
 
 .budget-hero-ring {

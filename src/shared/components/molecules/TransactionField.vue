@@ -11,16 +11,10 @@
 <script setup lang="ts">
 defineOptions({ inheritAttrs: false });
 defineProps<{ id: string; label: string; hint?: string }>();
-const value = defineModel<string | number>({ required: true });
+const value = defineModel<string>({ required: true });
 </script>
 
 <style scoped>
-.transaction-field-hint {
-  font-weight: 600;
-  text-transform: none;
-  letter-spacing: 0;
-}
-
 .transaction-input[type='date'] {
   -webkit-appearance: none;
   appearance: none;

@@ -117,8 +117,11 @@ export function buildYearSummary(months: Array<BudgetMonth | null>, year: number
   };
 }
 
+export function spendingPercent(spent: number, income: number): number {
+  return income === 0 ? 0 : Math.round((spent / income) * 100);
+}
+
 export function annualSpendingProgress(summary: YearSummary): number {
-  if (summary.totalIncome === 0) return 0;
   const spent = summary.totalsByGroup.reduce((total, bucket) => total + bucket.spent, 0);
-  return Math.round((spent / summary.totalIncome) * 100);
+  return spendingPercent(spent, summary.totalIncome);
 }

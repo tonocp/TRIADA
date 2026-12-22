@@ -637,6 +637,7 @@ describe('data/repositories IndexedDB integration', () => {
     });
 
     const updated = await repositoryModule.indexedDbBudgetRepository.updateExpense({
+      applyToFuture: true,
       expenseId: created.id,
       amount: 15_000,
       description: 'Compra editada',
@@ -682,6 +683,7 @@ describe('data/repositories IndexedDB integration', () => {
     });
 
     const updated = await repositoryModule.indexedDbBudgetRepository.updateExpense({
+      applyToFuture: true,
       expenseId: created.id,
       amount: 10_000,
       description: 'Compra editada',
@@ -710,6 +712,7 @@ describe('data/repositories IndexedDB integration', () => {
 
     await expect(
       repositoryModule.indexedDbBudgetRepository.updateExpense({
+        applyToFuture: true,
         expenseId: 'missing-expense',
         amount: 1_000,
         description: 'Nada',
@@ -738,6 +741,7 @@ describe('data/repositories IndexedDB integration', () => {
 
     await expect(
       repositoryModule.indexedDbBudgetRepository.updateExpense({
+        applyToFuture: true,
         expenseId: created.id,
         amount: 10_000,
         description: 'Compra editada',
@@ -772,7 +776,7 @@ describe('data/repositories IndexedDB integration', () => {
       amount: 10_000,
       description: 'Renta',
       date: '2026-05-31',
-      isRecurring: true,
+      repeatMonths: 1,
     });
 
     expect(recurring.recurringRuleId).not.toBeNull();
@@ -808,6 +812,7 @@ describe('data/repositories IndexedDB integration', () => {
     ).toBe(10_000);
 
     await repositoryModule.indexedDbBudgetRepository.updateExpense({
+      applyToFuture: true,
       expenseId: recurring.id,
       amount: 12_000,
       description: 'Renta actualizada',
@@ -871,10 +876,11 @@ describe('data/repositories IndexedDB integration', () => {
       group: 'needs',
       amount: 9_000,
       description: 'Suscripcion',
-      isRecurring: true,
+      repeatMonths: 1,
     });
 
     const updated = await repositoryModule.indexedDbBudgetRepository.updateExpense({
+      applyToFuture: true,
       expenseId: recurring.id,
       amount: 10_000,
       description: 'Suscripcion actualizada',
@@ -900,10 +906,11 @@ describe('data/repositories IndexedDB integration', () => {
       categoryId: 'housing',
       amount: 10_000,
       description: 'Renta',
-      isRecurring: true,
+      repeatMonths: 1,
     });
 
     const updated = await repositoryModule.indexedDbBudgetRepository.updateExpense({
+      applyToFuture: true,
       expenseId: recurring.id,
       amount: 12_000,
       description: 'Renta actualizada',
@@ -953,7 +960,7 @@ describe('data/repositories IndexedDB integration', () => {
       group: 'needs',
       amount: 10_000,
       description: 'Renta',
-      isRecurring: true,
+      repeatMonths: 1,
     });
 
     await repositoryModule.indexedDbBudgetRepository.updateExpense({
@@ -996,7 +1003,7 @@ describe('data/repositories IndexedDB integration', () => {
       group: 'needs',
       amount: 10_000,
       description: 'Renta',
-      isRecurring: true,
+      repeatMonths: 1,
     });
 
     await repositoryModule.indexedDbBudgetRepository.deleteExpense({
@@ -1030,7 +1037,7 @@ describe('data/repositories IndexedDB integration', () => {
         group: 'needs',
         amount: 1_000,
         description: 'Invalido',
-        isRecurring: true,
+        repeatMonths: 1,
       }),
     ).rejects.toThrow('Budget month not found with id missing-month');
   });
@@ -1407,7 +1414,7 @@ describe('data/repositories IndexedDB integration', () => {
       categoryId: 'food',
       amount: 4_000,
       description: 'Supermercado',
-      isRecurring: true,
+      repeatMonths: 1,
     });
 
     await repositoryModule.indexedDbBudgetRepository.softDeleteCategoryAndReassign({

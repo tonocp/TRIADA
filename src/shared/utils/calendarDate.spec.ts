@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { formatCalendarDate } from './calendarDate';
+import { setLocale } from '@/shared/i18n';
+import { afterEach, describe, expect, it } from 'vitest';
+import { formatCalendarDate, monthLabel } from './calendarDate';
 
 describe('formatCalendarDate', () => {
   it('shows the calendar day without shifting it to another time zone', () => {
@@ -12,4 +13,14 @@ describe('formatCalendarDate', () => {
       expect(formatCalendarDate(date)).toBe(date);
     },
   );
+});
+
+describe('monthLabel', () => {
+  afterEach(() => setLocale('es'));
+
+  it('names a month and its year in the current language', () => {
+    expect(monthLabel({ year: 2027, month: 3 })).toBe('marzo de 2027');
+    setLocale('en');
+    expect(monthLabel({ year: 2026, month: 12 })).toBe('December 2026');
+  });
 });

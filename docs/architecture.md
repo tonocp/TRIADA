@@ -73,11 +73,18 @@ recibe su propio locale y se actualiza al cambiar de idioma.
 ## Componentes destacados
 
 - `TriadaRing` — anillo segmentado por grupo (conic-gradient) con lo gastado.
-- `BudgetHero` — tarjeta con anillo, leyenda y acción; la usan Año y Mes.
+- `ExpenseEditor` (dashboard) — hoja de edición y diálogo de eliminar gasto, con el
+  alcance por pago; lo usan Mes (historial) y Año (gastos recurrentes).
+- `MovementList` — lista de movimientos con editar y eliminar; la usan Recurrentes,
+  Ingresos puntuales y el historial de gastos. Es genérica: cada fila lleva su
+  objeto de origen (`source`) y lo devuelve al editar o eliminar.
+- `BudgetHero` — tarjeta con anillo y leyenda; la usan Año y Mes. En Mes añade a
+  la derecha de la cifra las líneas "Nómina" y "Puntuales (N)", cada una con su
+  lápiz.
 - `GroupDisplay` — tarjeta de grupo: asignado, gastado, restante/extra, barra semáforo.
 - `BottomSheet` / `TransactionSheet` / `TransactionField` — hoja inferior común para
   gastos e ingresos.
 - `BudgetSplitEditor` — editor del reparto con vista previa.
-- `features/dashboard/components/` — `ExpenseSheet`, `MonthlyMovementsSheet`,
-  `OneOffIncomePanel`, `RecurringExpensesDialog`, `RecurringScopeFields`,
+- `features/dashboard/components/` — `ExpenseSheet`,
+  `OneOffIncomePanel`, `RecurringExpensesSection` (en Año), `PaymentScopeField`,
   `SpendTrend`, `TopCategories`.

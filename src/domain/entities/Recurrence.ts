@@ -7,7 +7,7 @@ export interface Cadence {
   intervalMonths: number;
 }
 
-export interface PeriodicExpense {
+export interface RecurringExpense {
   id: string;
   group: GroupType;
   categoryId: CategoryId;
@@ -21,8 +21,12 @@ function monthsBetween(from: Period, to: Period): number {
   return (to.year - from.year) * 12 + to.month - from.month;
 }
 
+export function canRepeatEvery(months: number): boolean {
+  return Number.isInteger(months) && months >= 1;
+}
+
 export function isRepeatInterval(value: unknown): value is number {
-  return Number.isInteger(value) && (value as number) > 1;
+  return typeof value === 'number' && canRepeatEvery(value) && value > 1;
 }
 
 export function occursIn({ start, intervalMonths }: Cadence, period: Period): boolean {

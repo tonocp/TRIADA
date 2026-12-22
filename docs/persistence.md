@@ -44,7 +44,7 @@ Base `triada-web`, versión `DB_VERSION` (hoy 6) en `src/data/database/indexeddb
 
 ```ts
 {
-  meta: { format: 'triada-db-export', schemaVersion: 1, exportedAt, appVersion },
+  meta: { format: 'triada-db-export', schemaVersion: 1, exportedAt, appVersion },  // appVersion = __APP_VERSION__ (package.json)
   data: { budget_years, budget_months, budget_allocations, budget_expenses,
           recurring_expense_rules, expense_categories, one_off_incomes? }
 }

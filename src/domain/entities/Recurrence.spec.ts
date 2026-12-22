@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { isRepeatInterval, isSameCadence, occurrenceAt, occursIn } from './Recurrence';
+import {
+  canRepeatEvery,
+  isRepeatInterval,
+  isSameCadence,
+  occurrenceAt,
+  occursIn,
+} from './Recurrence';
 
 const start = { year: 2026, month: 11 };
 
@@ -10,6 +16,16 @@ describe('isRepeatInterval', () => {
 
   it('rejects monthly, zero, negative, fractional and non-numeric values', () => {
     expect([1, 0, -6, 2.5, Number.NaN, '3', null, undefined].some(isRepeatInterval)).toBe(false);
+  });
+});
+
+describe('canRepeatEvery', () => {
+  it('lets a new expense repeat every whole number of months, with no upper limit', () => {
+    expect([1, 2, 7, 12, 13, 24, 120].every(canRepeatEvery)).toBe(true);
+  });
+
+  it('refuses empty, fractional and negative intervals', () => {
+    expect([0, -1, 2.5, Number.NaN].some(canRepeatEvery)).toBe(false);
   });
 });
 
