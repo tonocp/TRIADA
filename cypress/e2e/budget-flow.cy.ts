@@ -66,24 +66,18 @@ function openAddOneOffIncome(): void {
   cy.contains('#bottom-nav-add-menu [role="menuitem"]', 'Registrar ingreso').click();
 }
 
-function pickRecurringAction(label: string): void {
-  cy.get('#manage-recurring').click();
-  cy.contains('#monthly-movements-sheet button', label).click();
-  cy.get('#monthly-movements-sheet').should('not.exist');
-}
-
 function openRecurringExpenses(): void {
-  pickRecurringAction('Ver gastos recurrentes');
+  navTo('Año');
+  cy.contains('.section-heading', 'Gastos recurrentes').should('be.visible');
 }
 
-function openAddRecurringExpense(): void {
-  openRecurringExpenses();
-  cy.get('#add-recurring-expense').click();
-  cy.get('.expense-sheet').should('be.visible');
+function openOneOffIncomes(): void {
+  cy.get('#manage-one-off-incomes').click();
+  cy.contains('.p-dialog', 'Ingresos puntuales').should('be.visible');
 }
 
 function openEditMonthlyIncome(): void {
-  pickRecurringAction('Editar nómina');
+  cy.get('#edit-monthly-income').click();
   cy.get('#monthly-income-edit-input-sheet-title').should('have.text', 'Editar nómina');
 }
 
@@ -94,11 +88,17 @@ function pickMonth(fieldId: string, label: string): void {
 }
 
 function addRecurringExpense(amount: string, description: string, date: string): void {
-  openAddRecurringExpense();
+  openAddExpense();
+  cy.get('#expense-repeat').type('1');
   cy.get('#expense-amount').clear().type(amount);
   cy.get('#expense-description').type(description);
   cy.get('#expense-date').type(date);
   submitAddExpense();
+}
+
+function openHistoryAction(description: string, icon: 'pencil' | 'trash'): void {
+  cy.get('.group-display[data-group="needs"]').click();
+  cy.contains('[data-testid="expense"]', description).find(`.pi-${icon}`).closest('button').click();
 }
 
 function expectMonthSpent(month: number, amount: string): void {
@@ -311,24 +311,65 @@ describe('Budget flow', () => {
     cy.get('#save-one-off-income').should('have.attr', 'type', 'submit');
     cy.get('#save-one-off-income').should('contain.text', 'Guardar ingreso');
     cy.get('#save-one-off-income').click();
-    cy.get('[data-testid="one-off-income-list"]').should('contain.text', 'Venta del PC');
+    cy.get('.income-panel, .income-row').should('not.exist');
+    cy.get('#manage-one-off-incomes')
+      .should('have.attr', 'aria-label', 'Editar ingresos puntuales (450,00 €)')
+      .within(() => {
+        cy.get('.budget-hero-source-label').should('have.text', 'Puntuales (1)');
+        cy.get('strong').should('have.text', '450,00 €');
+        cy.get('.pi-pencil').should('be.visible');
+      });
+    cy.get('.budget-hero-sources strong').should(($amounts) => {
+      const [salary, oneOff] = [...$amounts].map((amount) => amount.getBoundingClientRect());
+      expect(oneOff!.right, 'amounts aligned').to.be.closeTo(salary!.right, 1);
+      expect(oneOff!.top - salary!.top, 'lines close together').to.be.at.most(32);
+    });
+    cy.viewport(390, 844);
+    cy.get('.budget-hero-head').should(($head) => {
+      const title = $head.find('.budget-hero-title')[0]!.getBoundingClientRect();
+      const sources = $head.find('.budget-hero-sources')[0]!.getBoundingClientRect();
+      expect(sources.left, 'income lines on the right').to.be.greaterThan(title.right);
+      expect(sources.top, 'beside the figure').to.be.lessThan(title.bottom);
+    });
+    openOneOffIncomes();
+    cy.get('[data-testid="one-off-income-list"]')
+      .should('have.css', 'border-top-style', 'solid')
+      .and('not.have.css', 'box-shadow', 'none');
+    cy.contains('[data-testid="one-off-income"]', 'Venta del PC')
+      .find('.movement-amount')
+      .should('have.text', '450,00 €')
+      .and('have.css', 'color', 'rgb(20, 20, 15)')
+      .and('have.css', 'font-weight', '400');
+    cy.get('.p-dialog-close-button').click();
+    cy.get('.budget-hero-label').should('have.text', 'Ingresos mensuales');
+    cy.get('.budget-hero-income').should('have.text', '2.250,00 €');
+    cy.contains('Habitual:').should('not.exist');
+    cy.get('#edit-monthly-income')
+      .should('contain.text', '1.800,00 €')
+      .and('have.attr', 'aria-label', 'Editar nómina (1.800,00 €)');
+    openEditMonthlyIncome();
+    cy.get('#monthly-income-edit-input').should('have.value', '1800.00');
+    cy.contains('.transaction-sheet button', 'Cancelar').click();
     cy.reload();
-    cy.get('[data-testid="one-off-income-list"]').should('contain.text', 'Venta del PC');
+    cy.get('#manage-one-off-incomes').should('contain.text', '450,00 €');
     navTo('Año');
     cy.get('[data-testid="year-month-card-6"] .month-card-income').should('contain.text', '2.250,00');
     cy.get('[data-testid="year-month-card-6"]').click();
+    openOneOffIncomes();
     cy.get('[data-testid="edit-one-off-income"]').click();
+    cy.get('[data-testid="one-off-income-list"]').should('not.exist');
     cy.contains('.transaction-sheet h2', 'Editar ingreso puntual').should('be.visible');
     cy.get('#one-off-date').type('2026-07-01').should('have.value', '2026-07-01');
     cy.get('#save-one-off-income').click();
-    cy.get('[data-testid="one-off-income-list"]').should('not.exist');
+    cy.get('#manage-one-off-incomes').should('not.exist');
     navTo('Año');
     cy.get('[data-testid="year-month-card-6"] .month-card-income').should('contain.text', '1.800,00');
     cy.get('[data-testid="year-month-card-7"] .month-card-income').should('contain.text', '2.250,00');
     cy.get('[data-testid="year-month-card-7"]').click();
+    openOneOffIncomes();
     cy.get('[data-testid="delete-one-off-income"]').click();
     cy.get('#confirm-delete-one-off-income').click();
-    cy.get('[data-testid="one-off-income-list"]').should('not.exist');
+    cy.get('#manage-one-off-incomes').should('not.exist');
   });
 
   it('logs and survives a failed month reload after saving a one-off income', () => {
@@ -419,32 +460,138 @@ describe('Budget flow', () => {
     });
   });
 
-  it('opens monthly management as a dismissible bottom sheet', () => {
+  it('spaces every card with the same scale on year, month and settings', () => {
+    cy.viewport(390, 844);
+    createBudget('2540');
+    const box = (selector: string, index = 0) =>
+      cy.document().then((doc) => doc.querySelectorAll(selector)[index]!.getBoundingClientRect());
+    const expectGap = (above: string, below: string, gap: number, belowIndex = 0) =>
+      box(above).then((top) =>
+        box(below, belowIndex).then((bottom) =>
+          expect(Math.round(bottom.top - top.bottom), `${above} → ${below}`).to.equal(gap),
+        ),
+      );
+    const expectPadding = (selector: string) =>
+      cy.get(selector).each(($card) => expect($card.css('padding-top'), selector).to.equal('16px'));
+
+    cy.get('.budget-hero').should('be.visible');
+    expectGap('.page-header', '.period-switcher', 16);
+    expectGap('.period-switcher', '.budget-hero', 16);
+    expectGap('.budget-hero', '.group-display', 16);
+    expectGap('.group-display', '.group-display', 12, 1);
+    expectGap('.groups-section', '.insights-empty, .page-section', 24);
+    cy.contains('.section-heading', 'Meses').should('be.visible');
+    expectGap('.month-card', '.month-card', 12, 1);
+    expectPadding('.budget-hero, .group-display, .month-card');
+    cy.get('.page-header h1').then(($title) => {
+      const titleSize = $title.css('font-size');
+      cy.get('.section-heading').first().then(($heading) => {
+        const headingStyle = [$heading.css('font-size'), $heading.css('color')];
+
+        goToMonth();
+        expectGap('.period-switcher', '.budget-hero', 16);
+        expectGap('.budget-hero', '.group-display', 16);
+        expectGap('.group-display', '.group-display', 12, 1);
+        expectPadding('.budget-hero, .group-display');
+        openAddOneOffIncome();
+        cy.get('#one-off-description').type('Venta');
+        cy.get('#one-off-amount').type('450');
+        cy.get('#save-one-off-income').click();
+        cy.get('#manage-one-off-incomes').should('be.visible');
+        expectGap('.budget-hero', '.group-display', 16);
+
+        navTo('Ajustes');
+        cy.get('.page-header h1').should('have.css', 'font-size', titleSize);
+        cy.get('.section-heading').each(($section) =>
+          expect([$section.css('font-size'), $section.css('color')]).to.deep.equal(headingStyle),
+        );
+        expectGap('.page-header', '.settings-section', 16);
+        expectGap('.settings-card', '.settings-section', 24, 1);
+        expectPadding('.settings-card:not(.settings-card--rows)');
+      });
+    });
+  });
+
+  it('dresses the month header like the year header', () => {
+    createBudget('1800');
+    const look = ($el: JQuery<HTMLElement>) => {
+      const style = getComputedStyle($el[0]!);
+      return [style.borderTopWidth, style.borderRadius, style.boxShadow, style.backgroundColor];
+    };
+
+    cy.get('.year-switcher').then(($year) => {
+      const yearLook = look($year);
+      cy.get('.budget-hero').then(($hero) => {
+        const yearRing = $hero.find('.budget-hero-ring')[0]!.getBoundingClientRect().width;
+        goToMonth();
+        cy.contains('h1', 'Presupuesto mensual').should('be.visible');
+        cy.get('.budget-hero-label').should('have.text', 'Ingresos mensuales');
+        cy.get('.triad-ring-value').should('have.text', '0,00 €');
+        cy.get('.triad-ring-sub').should('have.text', '0%');
+        cy.get('.month-selector').should(($month) => expect(look($month)).to.deep.equal(yearLook));
+        cy.get('.month-selector .p-datepicker-input').should(($input) => {
+          const style = getComputedStyle($input[0]!);
+          expect(style.borderTopWidth).to.equal('0px');
+          expect(style.textAlign).to.equal('center');
+          expect(style.fontWeight).to.equal('700');
+        });
+        cy.get('.budget-hero-ring').should(($ring) =>
+          expect($ring[0]!.getBoundingClientRect().width).to.equal(yearRing),
+        );
+        cy.get('.budget-hero-title').should(($title) => {
+          const [label, income] = [...$title.children()].map((child) => child.getBoundingClientRect());
+          expect(income!.top - label!.bottom, 'label and figure together').to.be.lessThan(6);
+        });
+      });
+    });
+  });
+
+  it('opens the monthly income from the month header and recurring expenses from the year', () => {
     cy.viewport(320, 568);
     createBudget('1800');
     goToMonth();
 
-    cy.contains('#manage-recurring', 'Cada mes').should(($action) => {
-      const action = $action[0]!;
-      const doc = action.ownerDocument;
-      const style = doc.defaultView!.getComputedStyle(action);
-      const addStyle = doc.defaultView!.getComputedStyle(doc.querySelector('#bottom-nav-add')!);
-      expect(style.backgroundColor).to.equal(addStyle.backgroundColor);
-      expect(style.boxShadow).not.to.equal('none');
-    }).click();
-    expectEdgeToEdgeSheet('#monthly-movements-sheet');
-    cy.contains('#monthly-movements-sheet h2', 'Movimientos mensuales').should('be.visible');
-    cy.contains('#monthly-movements-sheet button', 'Editar nómina').should('contain.text', '1.800,00 €');
-    cy.contains('#monthly-movements-sheet button', 'Ver gastos recurrentes').should('be.visible');
-    cy.get('#monthly-movements-sheet button[aria-label="Cerrar"]').click();
-    cy.get('#monthly-movements-sheet').should('not.exist');
+    cy.get('.budget-hero-income').should('have.text', '1.800,00 €');
+    cy.get('button.budget-hero-income').should('not.exist');
+    cy.get('#edit-monthly-income')
+      .should(($salary) => {
+        expect($salary.find('.budget-hero-source-label').text()).to.equal('Nómina');
+        expect($salary.find('strong').text()).to.equal('1.800,00 €');
+        const label = $salary.find('.budget-hero-source-label')[0]!.getBoundingClientRect();
+        const amount = $salary.find('strong')[0]!.getBoundingClientRect();
+        expect(amount.left - label.right, 'space after the label').to.be.at.least(4);
+        const pencil = $salary.find('.pi-pencil')[0]!.getBoundingClientRect();
+        expect(pencil.left - amount.right, 'pencil beside the salary').to.be.within(0, 12);
+      })
+      .and('have.attr', 'aria-label', 'Editar nómina (1.800,00 €)')
+      .find('.pi-pencil')
+      .should('be.visible');
+    openEditMonthlyIncome();
+    cy.contains('.transaction-sheet button', 'Cancelar').click();
+    cy.get('.transaction-sheet').should('not.exist');
+
+    cy.get('#manage-recurring').should('not.exist');
+    openRecurringExpenses();
+    cy.contains('.recurring-empty p', 'No hay gastos recurrentes.').should('be.visible');
+    cy.contains('.recurring-empty p', 'Para crear uno, registra un gasto e indica cada cuántos meses se repite.')
+      .should('be.visible');
+    cy.get('.recurring-empty p').should(($paragraphs) => {
+      const [first, second] = [...$paragraphs].map((paragraph) => paragraph.getBoundingClientRect());
+      expect(second!.top - first!.bottom, 'space between paragraphs').to.be.at.least(10);
+    });
+    cy.get('#add-recurring-expense').should('not.exist');
   });
 
   it('should create a budget in setup and land on the year view', () => {
+    cy.contains('Crea tu presupuesto en menos de 60 segundos').should('be.visible');
     createBudget('1000');
 
-    cy.contains('Resumen anual').should('be.visible');
-    cy.contains('Ingreso anual planificado').should('be.visible');
+    cy.get('.p-toast')
+      .should('contain.text', 'Presupuesto creado')
+      .and('not.contain.text', String(new Date().getFullYear()));
+
+    cy.contains('h1', 'Presupuesto anual').should('be.visible');
+    cy.contains('.budget-hero-label', 'Ingresos anuales').should('be.visible');
     cy.contains('12.000,00 €').should('be.visible');
     cy.contains('Necesidades').should('be.visible');
     cy.contains('Gastos personales').should('be.visible');
@@ -562,7 +709,7 @@ describe('Budget flow', () => {
     createBudget('1000');
     goToMonth();
 
-    cy.contains('Ingreso Mensual').should('be.visible');
+    cy.contains('.budget-hero-label', 'Ingresos mensuales').should('be.visible');
     cy.contains('1.000,00 €').should('be.visible');
   });
 
@@ -594,10 +741,11 @@ describe('Budget flow', () => {
 
     cy.visit('/month?year=2027&month=2');
     cy.get('.group-display[data-group="needs"]').click();
-    cy.contains('.expense-history-item', 'Gasto fuera del año').should('be.visible');
-    cy.contains('.expense-history-date', '20 feb 2027').should('be.visible');
+    cy.contains('[data-testid="expense"]', 'Gasto fuera del año').should('be.visible');
+    cy.contains('[data-testid="expense"] .movement-detail', '20 feb 2027').should('be.visible');
     cy.visit('/month?year=2028&month=3');
-    cy.contains('[data-testid="one-off-income-list"] li', 'Ingreso fuera del año').should('be.visible');
+    openOneOffIncomes();
+    cy.contains('[data-testid="one-off-income"]', 'Ingreso fuera del año').should('be.visible');
   });
 
   it('continues the same budget into later years without setup', () => {
@@ -622,8 +770,9 @@ describe('Budget flow', () => {
 
     cy.get('[data-testid="year-month-card-2"]').click();
     cy.get('.budget-summary .triad-ring-value').should('have.text', '60,00 €');
+    cy.get('.budget-summary .triad-ring-sub').should('have.text', '6%');
     cy.get('.group-display[data-group="needs"]').click();
-    cy.contains('.expense-history-date', '28 feb 2027').should('be.visible');
+    cy.contains('[data-testid="expense"] .movement-detail', '28 feb 2027').should('be.visible');
     expectMonthSpent(5, '0,00 €');
 
     cy.visit('/month?year=2028&month=1');
@@ -704,12 +853,23 @@ describe('Budget flow', () => {
 
     cy.contains('100,50 €').should('be.visible');
     cy.get('.group-display[data-group="needs"]').click();
-    cy.contains('.expense-history-item', 'Supermercado semanal')
-      .find('.expense-history-category')
+    cy.contains('[data-testid="expense"]', 'Supermercado semanal')
+      .find('.movement-tag[data-tone="category"]')
       .should('have.text', 'Alimentación');
-    cy.contains('.expense-history-item', 'Supermercado semanal')
-      .find('.expense-history-date')
+    cy.contains('[data-testid="expense"]', 'Supermercado semanal')
+      .find('.movement-detail')
       .should('have.text', '3 jun 2026');
+    cy.contains('.p-dialog-title', 'Gastos de Necesidades').should('have.text', 'Gastos de Necesidades');
+    cy.viewport(390, 844);
+    cy.contains('[data-testid="expense"]', 'Supermercado semanal').should(($item) => {
+      expect($item.parent()).to.have.class('movement-list');
+      expect($item.find('.movement-amount').text()).to.equal('100,50 €');
+      expect($item.find('.movement-amount').css('color'), 'amount in black').to.equal('rgb(20, 20, 15)');
+      expect($item.find('.movement-detail').css('color'), 'date muted').to.equal('rgb(107, 106, 95)');
+      expect($item.find('.movement-amount').css('font-weight')).to.equal('400');
+      expect($item[0]!.getBoundingClientRect().height, 'compact row').to.be.lessThan(100);
+    });
+    cy.get('.p-dialog:visible .p-dialog-footer').should('not.exist');
   });
 
   it('should save an expense once when the sheet is submitted twice in a row', () => {
@@ -725,16 +885,17 @@ describe('Budget flow', () => {
     cy.get('.expense-sheet').should('not.exist');
     cy.reload();
     cy.get('.group-display[data-group="needs"]').click();
-    cy.get('.expense-history-item').should('have.length', 1);
+    cy.get('[data-testid="expense"]').should('have.length', 1);
   });
 
-  it('should apply recurring expense from current month to future months', () => {
+  it('should apply recurring expense from its next payment to the following ones', () => {
     cy.viewport(320, 568);
     freezeMidJune();
     createBudget('1000');
 
     goToMonth();
-    openAddRecurringExpense();
+    openAddExpense();
+    cy.get('#expense-repeat').type('1');
     cy.get('#expense-amount').should('not.be.disabled');
     cy.get('#expense-amount').clear();
     cy.get('#expense-amount').type('50');
@@ -746,142 +907,265 @@ describe('Budget flow', () => {
     cy.get('.budget-summary .triad-ring-caption').should('have.text', 'Registrado');
     cy.get('.budget-summary .triad-ring-value').should('have.text', '50,00 €');
     cy.get('.group-display[data-group="needs"]').click();
-    cy.contains('.expense-history-item', 'Renta fija')
-      .find('.expense-history-recurring')
-      .should('have.text', 'Recurrente');
-    cy.contains('.p-dialog:visible button', 'Cerrar').click();
+    cy.contains('[data-testid="expense"]', 'Renta fija')
+      .find('.movement-tag[data-tone="repeat"]')
+      .should('have.text', 'Cada mes');
+    cy.get('.p-dialog:visible .p-dialog-close-button').click();
 
     openRecurringExpenses();
-    cy.get('[data-testid="recurring-expense"]').should(($row) => {
-      const row = $row[0]!;
-      const edit = row.querySelector('[data-testid="edit-recurring-expense"]')!;
-      const remove = row.querySelector('[data-testid="end-recurring-expense"]')!;
-      const style = row.ownerDocument.defaultView!.getComputedStyle(row);
-      const rightEdge = row.getBoundingClientRect().right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth);
-      expect(remove.getBoundingClientRect().right, 'delete aligns to the right edge').to.be.closeTo(rightEdge, 1);
-      expect(edit.getBoundingClientRect().right, 'edit precedes delete').to.be.at.most(remove.getBoundingClientRect().left);
-      expect(remove.querySelector('.pi-trash'), 'delete uses a trash icon').not.to.equal(null);
-    });
+    cy.contains('[data-testid="recurring-expense"]', 'Cada mes')
+      .should('contain.text', 'Próximo pago: 15 jun 2026')
+      .and(($row) => {
+        const row = $row[0]!;
+        const edit = row.querySelector('[data-testid="edit-recurring-expense"]')!;
+        const remove = row.querySelector('[data-testid="end-recurring-expense"]')!;
+        const style = row.ownerDocument.defaultView!.getComputedStyle(row);
+        const rightEdge = row.getBoundingClientRect().right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth);
+        expect(remove.getBoundingClientRect().right, 'delete aligns to the right edge').to.be.closeTo(rightEdge, 1);
+        expect(edit.getBoundingClientRect().right, 'edit precedes delete').to.be.at.most(remove.getBoundingClientRect().left);
+        expect(remove.querySelector('.pi-trash'), 'delete uses a trash icon').not.to.equal(null);
+      });
     cy.get('[data-testid="edit-recurring-expense"]').click();
     cy.get('#expense-date').should('not.exist');
-    cy.get('#expense-scope-month').should('have.value', 'Julio 2026');
+    cy.contains('.expense-sheet', 'Desde el 15 jun 2026').should('be.visible');
+    cy.get('#expense-also-following').should('not.exist');
     cy.get('#expense-amount').clear().type('75');
     submitAddExpense();
+    cy.url().should('include', '/year');
+    goToMonth();
+    cy.get('.budget-summary .triad-ring-value').should('have.text', '75,00 €');
+    cy.get('.month-selector .p-button').last().click({ force: true });
     cy.get('.budget-summary .triad-ring-value').should('have.text', '75,00 €');
 
-    openRecurringExpenses();
-    cy.get('[data-testid="end-recurring-expense"]').click();
-    pickMonth('recurring-end-month', 'Ago');
-    cy.get('#confirm-expense-delete').click();
-    cy.get('.budget-summary .triad-ring-value').should('have.text', '75,00 €');
-    cy.get('.month-selector .p-button').last().click();
+    openHistoryAction('Renta fija', 'trash');
+    cy.get('#delete-also-following').should('not.be.checked');
+    cy.contains('.p-dialog:visible', 'Solo se eliminará el pago del 15 jul 2026.').should('be.visible');
+    cy.get('#delete-also-following').check({ force: true });
+    cy.contains(
+      '.p-dialog:visible',
+      'Se eliminarán el pago del 15 jul 2026 y los siguientes. Los anteriores se conservan.',
+    ).should('be.visible');
+    cy.get('#confirm-expense-delete').should('have.text', 'Eliminar').click();
+    cy.contains('.p-toast', 'Gasto eliminado').should('be.visible');
     cy.get('.budget-summary .triad-ring-value').should('have.text', '0,00 €');
-    expectMonthSpent(6, '50,00 €');
+    expectMonthSpent(6, '75,00 €');
+    expectMonthSpent(8, '0,00 €');
   });
 
-  it('should end a recurring expense from a whole month and say so', () => {
+  it('should end a recurring expense from its next payment and say so', () => {
     freezeMidJune();
     createBudget('1000');
-    cy.visit('/month?year=2026&month=5');
+    goToMonth();
+    cy.get('.month-selector .p-button').first().click({ force: true });
     addRecurringExpense('50', 'Alquiler', '2026-05-01');
 
-    cy.visit('/month?year=2026&month=6');
+    cy.get('.month-selector .p-button').last().click({ force: true });
     openRecurringExpenses();
+    cy.contains('[data-testid="recurring-expense"]', 'Próximo pago: 1 jul 2026').should('be.visible');
+    cy.get('[data-testid="recurring-expense"]').parent().should('have.class', 'movement-list');
     cy.get('[data-testid="end-recurring-expense"]').click();
-    cy.get('#recurring-end-month').should('have.value', 'Junio 2026');
-    cy.get('#recurring-end-only-month').should('not.be.checked');
-    cy.contains('.p-dialog:visible', 'Se aplica al mes completo y a los siguientes').should('be.visible');
-    cy.get('#confirm-expense-delete').should('contain.text', 'Dar de baja').click();
+    cy.get('#delete-also-following').should('not.exist');
+    cy.contains('.p-dialog-title', 'Eliminar gasto').should('be.visible');
+    cy.contains(
+      '.p-dialog:visible',
+      'Se eliminarán el pago del 1 jul 2026 y los siguientes. Los anteriores se conservan.',
+    ).should('be.visible');
+    cy.get('#confirm-expense-delete').should('have.text', 'Eliminar').click();
     cy.contains('.p-toast', 'Gasto eliminado').should('be.visible');
 
     expectMonthSpent(5, '50,00 €');
-    expectMonthSpent(6, '0,00 €');
+    expectMonthSpent(6, '50,00 €');
     expectMonthSpent(7, '0,00 €');
+    expectMonthSpent(8, '0,00 €');
   });
 
-  it('should change or remove a recurring expense in a single month', () => {
+  it('should change or remove a single payment of a recurring expense from its month', () => {
     cy.viewport(320, 568);
     freezeMidJune();
     createBudget('1000');
     goToMonth();
     addRecurringExpense('60', 'Luz', '2026-06-01');
 
-    openRecurringExpenses();
-    cy.get('[data-testid="edit-recurring-expense"]').click();
+    cy.visit('/month?year=2026&month=7');
+    openHistoryAction('Luz', 'pencil');
     cy.get('#expense-amount').clear().type('85');
-    cy.get('#expense-scope-only-month').check({ force: true });
-    cy.contains('.expense-sheet', 'Se aplica solo a ese mes').should('be.visible');
-    pickMonth('expense-scope-month', 'Jul');
-    cy.get('#expense-scope-only-month').should('be.checked');
+    cy.get('#expense-amount').should('have.value', '85');
+    cy.get('#expense-also-following').should('not.be.checked');
+    cy.contains('.expense-sheet', 'Solo se cambia el pago del 1 jul 2026.').should('be.visible');
+    cy.get('#expense-also-following').check({ force: true });
+    cy.contains(
+      '.expense-sheet',
+      'Se cambian el pago del 1 jul 2026 y los siguientes. Los anteriores se conservan.',
+    ).should('be.visible');
+    cy.get('#expense-also-following').uncheck({ force: true });
     submitAddExpense();
 
-    openRecurringExpenses();
-    cy.get('[data-testid="end-recurring-expense"]').click();
-    cy.get('#recurring-end-only-month').should('not.be.checked').check({ force: true });
-    pickMonth('recurring-end-month', 'Sep');
-    cy.get('#confirm-expense-delete').should('contain.text', 'Eliminar gasto').click();
+    cy.visit('/month?year=2026&month=8');
+    openHistoryAction('Luz', 'trash');
+    cy.get('#delete-also-following').should('not.be.checked');
+    cy.get('#confirm-expense-delete').should('have.text', 'Eliminar').click();
     cy.contains('.p-toast', 'Gasto eliminado').should('be.visible');
 
     expectMonthSpent(6, '60,00 €');
     expectMonthSpent(7, '85,00 €');
-    expectMonthSpent(8, '60,00 €');
-    expectMonthSpent(9, '0,00 €');
-    expectMonthSpent(10, '60,00 €');
+    expectMonthSpent(8, '0,00 €');
+    expectMonthSpent(9, '60,00 €');
   });
 
-  it('should end a recurring expense from a month it no longer has', () => {
+  it('repeats an expense every year and manages it from its next payment', () => {
+    cy.viewport(320, 568);
     freezeMidJune();
     createBudget('1000');
     goToMonth();
-    addRecurringExpense('60', 'Luz', '2026-06-01');
+    cy.get('.budget-summary').should('be.visible');
 
-    openRecurringExpenses();
-    cy.get('[data-testid="end-recurring-expense"]').click();
-    cy.get('#recurring-end-only-month').check({ force: true });
-    pickMonth('recurring-end-month', 'Sep');
-    cy.get('#confirm-expense-delete').click();
-    cy.get('.p-dialog').should('not.exist');
-
-    openRecurringExpenses();
-    cy.get('[data-testid="end-recurring-expense"]').click();
-    pickMonth('recurring-end-month', 'Sep');
-    cy.get('#confirm-expense-delete').click();
-    cy.get('.p-dialog').should('not.exist');
-
-    expectMonthSpent(8, '60,00 €');
-    expectMonthSpent(9, '0,00 €');
-    expectMonthSpent(10, '0,00 €');
-    expectMonthSpent(12, '0,00 €');
-  });
-
-  it('should end a recurring expense from a month changed on its own', () => {
-    freezeMidJune();
-    createBudget('1000');
-    goToMonth();
-    addRecurringExpense('60', 'Luz', '2026-06-01');
-
-    openRecurringExpenses();
-    cy.get('[data-testid="edit-recurring-expense"]').click();
-    cy.get('#expense-amount').clear().type('85');
-    cy.get('#expense-scope-only-month').check({ force: true });
-    pickMonth('expense-scope-month', 'Dic');
+    openAddExpense();
+    cy.get('#expense-amount').clear().type('600');
+    cy.get('#expense-description').type('Seguro');
+    cy.get('#expense-date').type('2026-03-10');
+    cy.get('#expense-repeat').should('have.value', '0');
+    cy.get('#expense-repeat-description').should('have.text', 'No se repite');
+    cy.get('[data-testid="repeat-less"]').should('be.disabled');
+    cy.get('[data-testid="repeat-more"]').click().click();
+    cy.get('#expense-repeat-description').should('have.text', '2 meses');
+    cy.get('.repeat-field').should(($field) => {
+      const field = $field[0]!;
+      const counter = field.querySelector('.repeat-field-counter')!.getBoundingClientRect();
+      const text = field.querySelector('.repeat-field-description')!.getBoundingClientRect();
+      const middle = field.getBoundingClientRect().left + field.getBoundingClientRect().width / 2;
+      expect(counter.right, 'counter on the left half').to.be.at.most(middle + 1);
+      expect(text.left, 'description on the right half').to.be.at.least(middle - 1);
+      const description = field.querySelector('.repeat-field-description')!;
+      const rightHalfCenter = (middle + field.getBoundingClientRect().right) / 2;
+      expect(getComputedStyle(description).textAlign, 'description centered').to.equal('center');
+      expect(text.left + text.width / 2, 'centered in the right half').to.be.closeTo(rightHalfCenter, 8);
+    });
+    cy.get('#expense-repeat').clear().type('2.5');
+    cy.get('#expense-repeat').should('have.value', '25');
+    cy.get('#expense-repeat-description').should('have.text', '2 años y 1 mes');
+    cy.get('#expense-repeat').clear().type('12');
+    cy.get('#expense-repeat-description').should('have.text', '1 año');
+    cy.get('#expense-submit').should('be.enabled');
+    expectEdgeToEdgeTransactionSheet();
     submitAddExpense();
 
     openRecurringExpenses();
+    cy.contains('[data-testid="recurring-expense"]', 'Próximo pago: 10 mar 2027')
+      .should('contain.text', 'Cada año');
+    cy.get('[data-testid="edit-recurring-expense"]').click();
+    cy.contains('.expense-sheet', 'Desde el 10 mar 2027').should('be.visible');
+    cy.get('#expense-also-following').should('not.exist');
+    cy.get('#expense-amount').clear().type('650');
+    submitAddExpense();
+
+    openRecurringExpenses();
+    cy.contains('[data-testid="recurring-expense"]', '650,00 €').should('be.visible');
     cy.get('[data-testid="end-recurring-expense"]').click();
-    pickMonth('recurring-end-month', 'Dic');
-    cy.get('#confirm-expense-delete').click();
+    cy.get('#delete-also-following').should('not.exist');
+    cy.get('#confirm-expense-delete').should('have.text', 'Eliminar').click();
     cy.contains('.p-toast', 'Gasto eliminado').should('be.visible');
+
+    cy.visit('/month?year=2027&month=3');
+    cy.get('.budget-summary .triad-ring-value').should('have.text', '0,00 €');
+    expectMonthSpent(4, '0,00 €');
+    expectMonthSpent(3, '600,00 €');
+    openRecurringExpenses();
+    cy.contains('.recurring-empty', 'No hay gastos recurrentes').should('be.visible');
+    cy.visit('/month?year=2026&month=3');
+    cy.get('.group-display[data-group="needs"]').click();
+    cy.contains('.movement-tag[data-tone="repeat"]', 'Cada año').should('be.visible');
+  });
+
+  it('shows the replacement category in the recurring list after deleting the original', () => {
+    freezeMidJune();
+    createBudget('1000');
+    openAddExpense();
+    cy.get('#expense-category').click();
+    cy.contains('#expense-category-options button', 'Alimentación').click();
+    cy.get('#expense-amount').clear().type('600');
+    cy.get('#expense-repeat').type('4');
+    submitAddExpense();
+
+    openAddExpense();
+    cy.get('[data-testid="open-manage-categories"]').click();
+    cy.contains('[data-testid^="category-row-"]', 'Alimentación')
+      .find('[data-testid^="delete-category-"]')
+      .click();
+    cy.get('#confirm-category-delete').click();
+    cy.contains('.p-toast', 'Categoría eliminada').should('be.visible');
+    cy.contains('.p-dialog-footer button', 'Cerrar').click();
+    cy.contains('.expense-sheet button', 'Cancelar').click();
     cy.get('.p-dialog').should('not.exist');
 
-    expectMonthSpent(11, '60,00 €');
+    openRecurringExpenses();
+    cy.get('[data-testid="recurring-expense"]')
+      .should('contain.text', 'Vivienda')
+      .and('contain.text', 'Cada 4 meses')
+      .and('not.contain.text', 'Alimentación');
+  });
+
+  it('opens the expense sheet in a year outside the four-digit range', () => {
+    createBudget('1000');
+
+    cy.visit('/month?year=999&month=1');
+    cy.get('.budget-empty').should('be.visible');
+    openAddExpense();
+    cy.contains('.expense-sheet', 'enero de 999').should('be.visible');
+  });
+
+  it('should move on to the following payment after removing one from its month', () => {
+    freezeMidJune();
+    createBudget('1000');
+    goToMonth();
+    addRecurringExpense('60', 'Luz', '2026-06-01');
+
+    cy.get('.month-selector .p-button').last().click({ force: true });
+    cy.get('.period-label input').should('have.value', 'Julio 2026');
+    openHistoryAction('Luz', 'trash');
+    cy.get('#confirm-expense-delete').click();
+    cy.contains('.p-toast', 'Gasto eliminado').should('be.visible');
+    cy.get('.p-dialog').should('have.length', 1).find('.p-dialog-close-button').click();
+
+    openRecurringExpenses();
+    cy.contains('[data-testid="recurring-expense"]', 'Próximo pago: 1 ago 2026').should('be.visible');
+    cy.get('[data-testid="end-recurring-expense"]').click();
+    cy.get('#confirm-expense-delete').click();
+    cy.get('.p-dialog').should('not.exist');
+
+    expectMonthSpent(6, '60,00 €');
+    expectMonthSpent(7, '0,00 €');
+    expectMonthSpent(8, '0,00 €');
+    expectMonthSpent(12, '0,00 €');
+  });
+
+  it('should keep a payment changed on its own when the series ends', () => {
+    freezeMidJune();
+    createBudget('1000');
+    goToMonth();
+    addRecurringExpense('60', 'Luz', '2026-06-01');
+
+    cy.visit('/month?year=2026&month=12');
+    openHistoryAction('Luz', 'pencil');
+    cy.contains('.expense-sheet', 'diciembre de 2026').should('be.visible');
+    cy.get('#expense-also-following').should('not.be.checked');
+    cy.get('#expense-amount').clear().type('85');
+    submitAddExpense();
+
+    cy.visit('/month?year=2026&month=7');
+    openHistoryAction('Luz', 'trash');
+    cy.get('#delete-also-following').check({ force: true });
+    cy.get('#confirm-expense-delete').should('have.text', 'Eliminar').click();
+    cy.contains('.p-toast', 'Gasto eliminado').should('be.visible');
+
+    expectMonthSpent(6, '60,00 €');
+    expectMonthSpent(11, '0,00 €');
     expectMonthSpent(12, '85,00 €');
     cy.visit('/month?year=2027&month=1');
     cy.get('.budget-hero-income').should('contain.text', '1.000,00');
     cy.get('.budget-summary .triad-ring-value').should('have.text', '0,00 €');
   });
 
-  it('should reach later months of a recurring expense after its amount changed', () => {
+  it('should change later payments of a recurring expense more than once and end it from any payment', () => {
     freezeMidJune();
     createBudget('1000');
     goToMonth();
@@ -890,45 +1174,52 @@ describe('Budget flow', () => {
     openRecurringExpenses();
     cy.get('[data-testid="edit-recurring-expense"]').click();
     cy.get('#expense-amount').clear().type('75');
-    pickMonth('expense-scope-month', 'Jul');
     submitAddExpense();
+    cy.url().should('include', '/year');
+    goToMonth();
     cy.get('.budget-summary .triad-ring-value').should('have.text', '60,00 €');
+    cy.get('.month-selector .p-button').last().click({ force: true });
+    cy.get('.budget-summary .triad-ring-value').should('have.text', '75,00 €');
 
-    openRecurringExpenses();
-    cy.get('[data-testid="edit-recurring-expense"]').click();
+    cy.visit('/month?year=2026&month=9');
+    openHistoryAction('Luz', 'pencil');
     cy.get('#expense-amount').clear().type('90');
-    pickMonth('expense-scope-month', 'Sep');
+    cy.get('#expense-also-following').check({ force: true });
     submitAddExpense();
-    cy.contains('.p-toast', 'no existe en el mes elegido').should('not.exist');
 
     expectMonthSpent(6, '60,00 €');
     expectMonthSpent(8, '75,00 €');
     expectMonthSpent(9, '90,00 €');
+    expectMonthSpent(10, '90,00 €');
 
     cy.visit('/month?year=2026&month=6');
-    openRecurringExpenses();
-    cy.get('[data-testid="end-recurring-expense"]').click();
-    cy.get('#confirm-expense-delete').click();
+    openHistoryAction('Luz', 'trash');
+    cy.get('#delete-also-following').check({ force: true });
+    cy.get('#confirm-expense-delete').should('have.text', 'Eliminar').click();
     cy.contains('.p-toast', 'Gasto eliminado').should('be.visible');
     expectMonthSpent(6, '0,00 €');
     expectMonthSpent(9, '0,00 €');
   });
 
-  it('should reset the single-month choice every time the form opens', () => {
+  it('should reset the following-payments choice every time the form opens', () => {
     freezeMidJune();
     createBudget('1000');
     goToMonth();
     addRecurringExpense('60', 'Luz', '2026-06-01');
 
-    openRecurringExpenses();
-    cy.get('[data-testid="edit-recurring-expense"]').click();
-    cy.get('#expense-scope-only-month').check({ force: true });
+    openHistoryAction('Luz', 'pencil');
+    cy.get('#expense-also-following').check({ force: true });
     cy.contains('.expense-sheet button', 'Cancelar').click();
     cy.get('.expense-sheet').should('not.exist');
 
-    openRecurringExpenses();
-    cy.get('[data-testid="edit-recurring-expense"]').click();
-    cy.get('#expense-scope-only-month').should('not.be.checked');
+    cy.contains('[data-testid="expense"]', 'Luz').find('.pi-pencil').closest('button').click();
+    cy.get('#expense-also-following').should('not.be.checked');
+    cy.contains('.expense-sheet button', 'Cancelar').click();
+    cy.contains('[data-testid="expense"]', 'Luz').find('.pi-trash').closest('button').click();
+    cy.get('#delete-also-following').check({ force: true });
+    cy.contains('.p-dialog button', 'Cancelar').click();
+    cy.contains('[data-testid="expense"]', 'Luz').find('.pi-trash').closest('button').click();
+    cy.get('#delete-also-following').should('not.be.checked');
   });
 
   it('should keep the page behind locked when moving between recurring dialogs', () => {
@@ -941,11 +1232,10 @@ describe('Budget flow', () => {
     for (const action of [
       '[data-testid="edit-recurring-expense"]',
       '[data-testid="end-recurring-expense"]',
-      '#add-recurring-expense',
     ]) {
       openRecurringExpenses();
       cy.get(action).click();
-      cy.contains('.p-dialog h2, .p-dialog-title', 'Gastos recurrentes').should('not.exist');
+      cy.url().should('include', '/year');
       cy.get('.p-dialog').should('have.length', 1);
       cy.get('body').should('have.css', 'overflow-y', 'hidden');
       cy.contains('.p-dialog button', 'Cancelar').click();
@@ -1082,9 +1372,10 @@ describe('Budget flow', () => {
 
     cy.get('.month-selector .p-button').eq(0).click({ force: true });
 
-    openAddRecurringExpense();
+    openAddExpense();
     expectEdgeToEdgeTransactionSheet();
-    cy.contains('.transaction-sheet h2', 'Nuevo gasto recurrente').should('be.visible');
+    cy.contains('.transaction-sheet h2', 'Nuevo gasto').should('be.visible');
+    cy.get('#expense-repeat').type('1');
     cy.get('#expense-submit').should('contain.text', 'Guardar gasto');
 
     cy.get('#expense-amount').clear();
@@ -1152,8 +1443,8 @@ describe('Budget flow', () => {
 
     const currentMonth = new Date().getMonth() + 1;
 
-    cy.contains('Resumen anual').should('be.visible');
-    cy.contains('Ingreso anual planificado').should('be.visible');
+    cy.contains('h1', 'Presupuesto anual').should('be.visible');
+    cy.contains('.budget-hero-label', 'Ingresos anuales').should('be.visible');
     cy.contains('12.000,00 €').should('be.visible');
 
     cy.get('[data-testid^="year-month-card-"]').should('have.length', 12);
@@ -1163,12 +1454,12 @@ describe('Budget flow', () => {
 
     cy.get(`[data-testid="year-month-card-${currentMonth}"]`).click();
     cy.url().should('include', '/month');
-    cy.contains('Ingreso Mensual').should('be.visible');
+    cy.contains('.budget-hero-label', 'Ingresos mensuales').should('be.visible');
     cy.contains('1.000,00 €').should('be.visible');
 
     navTo('Año');
     cy.url().should('include', '/year');
-    cy.contains('Resumen anual').should('be.visible');
+    cy.contains('h1', 'Presupuesto anual').should('be.visible');
   });
 
   it('should surface year insights once expenses exist', () => {
@@ -1199,7 +1490,7 @@ describe('Budget flow', () => {
 
     cy.visit('/month');
     cy.url().should('include', '/month');
-    cy.contains('Ingreso Mensual').should('be.visible');
+    cy.contains('.budget-hero-label', 'Ingresos mensuales').should('be.visible');
     cy.contains('1.300,00 €').should('be.visible');
   });
 
@@ -1242,6 +1533,19 @@ describe('Budget flow', () => {
 
     cy.contains('Categoría eliminada').should('be.visible');
     cy.contains('[data-testid^="category-row-"]', 'Mascotas y vet').should('not.exist');
+  });
+
+  it('shows the app version at the foot of settings', () => {
+    createBudget('1000');
+    navTo('Ajustes');
+
+    cy.readFile('package.json').then(({ version }: { version: string }) => {
+      cy.get('.settings-about')
+        .should('have.length', 1)
+        .and('have.text', `TRIADA ${version} · tus datos se guardan solo en este dispositivo`);
+      cy.get('#settings-language').select('English');
+      cy.get('.settings-about').should('have.text', `TRIADA ${version} · your data stays on this device only`);
+    });
   });
 
   it('should change the language from settings and persist it', () => {
@@ -1324,7 +1628,7 @@ describe('Budget flow', () => {
     cy.contains('Copia guardada').should('be.visible');
     cy.get('#settings-clear-confirm').click();
     cy.url().should('include', '/setup');
-    cy.contains('Datos borrados').should('be.visible');
+    cy.contains('Datos eliminados').should('be.visible');
     cy.visit('/month');
     cy.url().should('include', '/setup');
 

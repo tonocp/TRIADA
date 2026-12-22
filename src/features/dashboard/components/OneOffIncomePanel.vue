@@ -1,44 +1,19 @@
 <template>
-  <section
-    v-if="month?.oneOffIncomes?.length"
-    class="income-panel"
-    :aria-label="t('oneOffIncome.title')"
-  >
-    <p class="income-breakdown">
-      {{
-        t('oneOffIncome.breakdown', {
-          regular: formatCurrency(month.monthlyIncome),
-          extras: formatCurrency(totalOneOffIncome(month.oneOffIncomes)),
-        })
-      }}
-    </p>
-    <ul class="income-list" data-testid="one-off-income-list">
-      <li v-for="entry in month.oneOffIncomes" :key="entry.id" class="income-row">
-        <div class="income-details">
-          <strong>{{ entry.description }}</strong>
-          <span>{{ formatDate(entry.date) }} · {{ formatCurrency(entry.amount) }}</span>
-        </div>
-        <Button
-          data-testid="edit-one-off-income"
-          :aria-label="t('oneOffIncome.editEntry', { description: entry.description })"
-          icon="pi pi-pencil"
-          text
-          @click="openEditor(entry)"
-        />
-        <Button
-          data-testid="delete-one-off-income"
-          :aria-label="t('oneOffIncome.deleteEntry', { description: entry.description })"
-          icon="pi pi-trash"
-          severity="danger"
-          text
-          @click="
-            pendingDelete = entry;
-            showDelete = true;
-          "
-        />
-      </li>
-    </ul>
-  </section>
+  <Dialog v-model:visible="showList" modal :header="t('oneOffIncome.title')" :style="dialogStyle">
+    <MovementList
+      :items="items"
+      :edit-label="(item) => t('oneOffIncome.editEntry', { description: item.title })"
+      :delete-label="(item) => t('oneOffIncome.deleteEntry', { description: item.title })"
+      :test-ids="{
+        list: 'one-off-income-list',
+        row: 'one-off-income',
+        edit: 'edit-one-off-income',
+        delete: 'delete-one-off-income',
+      }"
+      @edit="editFromList"
+      @delete="askDelete"
+    />
+  </Dialog>
 
   <TransactionSheet
     v-model:visible="showEditor"
@@ -141,17 +116,17 @@ import {
   isValidBudgetSplit,
   periodOfDate,
   splitOneOffIncome,
-  totalOneOffIncome,
   type BudgetMonth,
   type BudgetSplit,
   type BudgetYear,
   type OneOffIncome,
 } from '@/domain/entities';
 import BudgetSplitEditor from '@/shared/components/molecules/BudgetSplitEditor.vue';
+import MovementList, { type MovementItem } from '@/shared/components/molecules/MovementList.vue';
 import TransactionField from '@/shared/components/molecules/TransactionField.vue';
 import TransactionSheet from '@/shared/components/molecules/TransactionSheet.vue';
 import { useCurrency } from '@/shared/composables/useCurrency';
-import { getIntlLocale, getLocale } from '@/shared/i18n';
+import { formatCalendarDate } from '@/shared/utils/calendarDate';
 import { fromMinorUnits, isPositiveAmount, toMinorUnits } from '@/shared/utils/money';
 import { defaultDateInPeriod, type Period } from '@/shared/utils/period';
 import Button from 'primevue/button';
@@ -167,12 +142,13 @@ const props = defineProps<{
   monthLabel: string;
 }>();
 const emit = defineEmits<{ changed: [] }>();
-defineExpose({ openEditor });
+defineExpose({ openEditor, openList });
 const { t } = useI18n();
 const { formatCurrency } = useCurrency();
 const toast = useToast();
 const dialogStyle = { width: 'min(90vw, 32rem)' };
 
+const showList = ref(false);
 const showEditor = ref(false);
 const showDelete = ref(false);
 const busy = ref(false);
@@ -242,17 +218,35 @@ function openEditor(entry?: OneOffIncome): void {
   showEditor.value = true;
 }
 
+const items = computed<MovementItem<OneOffIncome>[]>(() =>
+  (props.month?.oneOffIncomes ?? []).map((entry) => ({
+    id: entry.id,
+    source: entry,
+    title: entry.description,
+    amount: entry.amount,
+    detail: formatCalendarDate(entry.date),
+  })),
+);
+
+function openList(): void {
+  showList.value = true;
+}
+
+function editFromList(entry: OneOffIncome): void {
+  showList.value = false;
+  openEditor(entry);
+}
+
+function askDelete(entry: OneOffIncome): void {
+  showList.value = false;
+  pendingDelete.value = entry;
+  showDelete.value = true;
+}
+
 function toggleCustomSplit(): void {
   custom.value = !custom.value;
   if (custom.value && !editingId.value && targetSplit.value)
     customSplit.value = { ...targetSplit.value };
-}
-
-function formatDate(value: string): string {
-  return new Intl.DateTimeFormat(getIntlLocale(getLocale()), {
-    dateStyle: 'medium',
-    timeZone: 'UTC',
-  }).format(new Date(`${value}T00:00:00Z`));
 }
 
 function notifyError(key: string): void {
@@ -305,38 +299,6 @@ async function remove(): Promise<void> {
 </script>
 
 <style scoped>
-.income-panel {
-  display: grid;
-  gap: 0.65rem;
-}
-.income-breakdown {
-  margin: 0;
-  color: var(--t-ink-faint);
-  font-size: 0.9rem;
-}
-.income-list {
-  display: grid;
-  gap: 0.5rem;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.income-row {
-  display: flex;
-  align-items: center;
-  padding: 0.35rem 0.5rem;
-  border: 1.5px solid var(--t-border);
-  border-radius: var(--t-r-sm);
-}
-.income-details {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.income-details span {
-  font-size: 0.85rem;
-}
 .income-split {
   display: grid;
   gap: 0.5rem;

@@ -120,7 +120,7 @@ const percentageLabel = computed(() => {
 
 <style scoped>
 .group-display {
-  padding: 0.9rem;
+  padding: var(--t-card-pad);
   border-radius: var(--t-r-md);
   background: var(--t-surface);
   border: 1.5px solid var(--t-border);

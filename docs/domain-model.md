@@ -71,16 +71,42 @@ inactivas, para mostrar gastos antiguos.
 Una regla (`recurring_expense_rules`) genera un gasto por mes con `recurring_rule_id`.
 
 - **Inicio y fin**: `start_year/start_month` y `end_year/end_month` (`null` = sin fin).
-  Terminar la serie desde un mes borra las ocurrencias desde ese mes y fija el fin en
-  el mes anterior.
+  Dar de baja desde un pago borra ese pago y los siguientes y fija el fin en el mes
+  anterior. No hay otra forma de terminar una serie: `endRecurringSeries` se quitó
+  al dejar de usarse.
 - **Día**: `day` guarda el día del mes; la fecha de cada ocurrencia se ajusta al
   último día si el mes es más corto (`dateInPeriod`). Las reglas antiguas sin `day`
   lo deducen de sus gastos.
-- **Alcance de los cambios**: editar o borrar "solo este mes" toca una ocurrencia;
-  "desde este mes" toca esa y las siguientes y crea una **revisión**.
+- **Alcance de los cambios**: siempre desde un pago concreto (`applyToFuture`,
+  obligatorio en `updateExpense` y `deleteExpense`: antes, omitirlo cambiaba toda la
+  serie, al revés que el valor por defecto de la interfaz). Sin él, el cambio solo toca ese pago y lo separa de la serie; con él, toca ese
+  pago y los siguientes y crea una **revisión**. `ExpenseEditor` lo decide por
+  `scope`: `series` (Año) lo activa siempre; `payment` (Mes) solo si se marca
+  "Aplicar también a los pagos siguientes".
 - **Revisiones**: `revisions` es una lista de términos (grupo, categoría, importe,
   descripción) con el periodo desde el que rigen. `recurringTermsAt(rule, periodo)`
   da los términos vigentes. Hoy viven en el adapter, no en `domain`.
+
+### Frecuencia
+
+Mensuales y de otras frecuencias son la misma serie; `interval_months` guarda la
+frecuencia cuando es mayor que 1, sin tope (ausente = mensual). Al crear un gasto se
+admite cualquier entero desde 1 (`canRepeatEvery`); "cada 1 mes" se guarda sin
+`interval_months`. Al importar, `isRepeatInterval` exige un entero mayor que 1.
+Reglas en `src/domain/entities/Recurrence.ts`.
+
+- **Cadencia**: `occursIn` cuenta meses desde el inicio de la serie. Dos plazos a
+  distancia irregular (junio y noviembre) son dos series anuales.
+- **Próximo pago**: `getRecurringExpenses(hoy)` lista todas las series vivas, con
+  `intervalMonths` (1 = mensual) y la fecha del próximo pago, sin crear años. Salta los
+  pagos quitados o editados de forma individual y omite las series terminadas o
+  cortadas por un año independiente. La vista Año la pide al abrirse, no en cada cambio de año. Editar o eliminar desde
+  ella abre ese pago con `ExpenseEditor.openNextPayment`, sin cambiar de vista.
+- **`Expense.repeatMonths`** sale de la regla al leer el gasto (no se guarda en su
+  fila), así que los pagos antiguos de una serie terminada lo conservan.
+- **Editar o dar de baja desde la lista** abre el próximo pago; si cae en un año que
+  no existe, se crea con `ensureBudgetForMovement`.
+- **Sin cambio de cadencia**: para cambiarla se da de baja la serie y se crea otra.
 
 ## Presupuesto continuo
 
@@ -93,7 +119,7 @@ Implementado en `ensureBudgetYear(year)` (adapter). Sustituye al antiguo panel d
   moneda y reparto; el año resultante queda con `continued: true`.
 - **Recurrentes**: pasan las reglas vivas al empezar el año, desde el último año
   "independiente" (no continuado). Si el borrador ya tiene una serie equivalente
-  (`recurringToCopy`: mismo grupo, categoría y descripción; primero con el mismo
+  (`recurringToCopy`: mismo grupo, categoría, descripción y cadencia; primero con el mismo
   importe), la serie del borrador manda y la de origen termina en diciembre.
 - **Años independientes**: un año configurado por su cuenta (no continuado) es un
   límite. Los cambios "desde este mes" de ingreso y las series nuevas recorren los

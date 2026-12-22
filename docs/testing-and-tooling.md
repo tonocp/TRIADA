@@ -11,7 +11,7 @@ cambio de comportamiento sin su test (unitario, de integración o E2E según alc
   componentes y la fachada (`BudgetRepository.spec.ts`).
 - **Integración** del repositorio con `fake-indexeddb`:
   `BudgetRepository.indexeddb.integration.spec.ts`, `ContinuousBudget`,
-  `OneOffIncome`, `RecurringExpense`... Helpers comunes en
+  `OneOffIncome`, `RecurringExpense`, `RepeatingExpense`... Helpers comunes en
   `src/data/repositories/testSupport.ts` (`openFakeDatabase`, `seedEmptyYear`,
   `abortOnWrite` para probar que una transacción no deja datos a medias).
 - **Cobertura**: 100 % de líneas sobre `src/` (`vitest run src --coverage`). Solo se

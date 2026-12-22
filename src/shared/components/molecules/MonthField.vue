@@ -12,7 +12,7 @@
       fluid
       @update:model-value="select"
     />
-    <p :id="`${id}-hint`" class="month-field-hint">{{ hint }}</p>
+    <p :id="`${id}-hint`" class="transaction-hint">{{ hint }}</p>
   </div>
 </template>
 
@@ -38,11 +38,5 @@ function select(value: unknown): void {
   border: 1.5px solid var(--t-border);
   border-radius: var(--t-r-sm);
   color: var(--t-ink);
-}
-
-.month-field-hint {
-  margin: 0;
-  color: var(--t-ink-muted);
-  font-size: 0.82rem;
 }
 </style>

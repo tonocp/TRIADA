@@ -6,6 +6,11 @@
     Roboto, 'Helvetica Neue', sans-serif;
 
   --t-nav-height: 4.5rem;
+
+  --t-space-stack: 0.75rem;
+  --t-space-block: 1rem;
+  --t-space-section: 1.5rem;
+  --t-card-pad: 1rem;
   --t-safe-top: env(safe-area-inset-top, 0px);
   --t-safe-bottom: env(safe-area-inset-bottom, 0px);
   --t-safe-left: env(safe-area-inset-left, 0px);

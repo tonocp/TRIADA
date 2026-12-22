@@ -87,6 +87,7 @@ describe('shared/i18n index', () => {
     const { t } = i18n.global;
 
     expect(t('setup.title')).toBe('Bienvenido a TRIADA');
+    expect(t('setup.subtitle')).toBe('Crea tu presupuesto en menos de 60 segundos');
     expect(t('pwa.installInSafari')).toBe(
       'Para instalar TRIADA, toca Compartir y elige «Añadir a pantalla de inicio».',
     );

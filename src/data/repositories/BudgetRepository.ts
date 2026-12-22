@@ -20,7 +20,7 @@ export const {
   updateExpense,
   deleteExpense,
   findRecurringOccurrence,
-  endRecurringSeries,
+  getRecurringExpenses,
   updateMonthlyIncomeFromMonth,
   updateBudgetSplitFromCurrentMonth,
   getExpensesByMonthAndGroup,

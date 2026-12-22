@@ -149,10 +149,9 @@ async function createBudget(): Promise<void> {
   try {
     await initDatabase();
 
-    const currentYear = new Date().getFullYear();
     await createYearWithAllocations(
       monthlyIncomeNumber.value,
-      currentYear,
+      new Date().getFullYear(),
       selectedCurrency.value,
       split.value,
     );
@@ -160,7 +159,6 @@ async function createBudget(): Promise<void> {
     toast.add({
       severity: 'success',
       summary: t('setup.budgetCreated'),
-      detail: `${currentYear}`,
       life: 3000,
     });
 

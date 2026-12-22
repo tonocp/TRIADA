@@ -32,7 +32,7 @@ PWA offline-first sin backend: todo el estado en IndexedDB
 ## Mapa de archivos
 
 ```
-src/domain/entities/            reglas puras: reparto, grupos, balance, ingresos puntuales, continuidad recurrente
+src/domain/entities/            reglas puras: reparto, grupos, balance, ingresos puntuales, cadencia y continuidad recurrente
 src/data/database/indexeddb.ts  apertura de la BD, stores e índices (DB_VERSION)
 src/data/repositories/
   BudgetRepository.ts           fachada: re-exporta el adapter + helpers (getActiveBudgetYear, ensureBudgetForMovement)

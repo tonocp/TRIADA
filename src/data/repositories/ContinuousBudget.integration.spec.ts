@@ -87,7 +87,7 @@ describe('continuous budget', () => {
       amount: 1_000,
       description: 'Activo',
       date: '2026-12-31',
-      isRecurring: true,
+      repeatMonths: 1,
     });
     const ended = await addExpense({
       budgetMonthId: december.id,
@@ -95,7 +95,7 @@ describe('continuous budget', () => {
       amount: 2_000,
       description: 'Cancelado',
       date: '2026-12-01',
-      isRecurring: true,
+      repeatMonths: 1,
     });
     await deleteExpense({ expenseId: ended.id, applyToFuture: true });
     await saveOneOffIncome({ date: '2026-12-31', amount: 10_000, description: 'Extra' });
@@ -162,7 +162,7 @@ describe('continuous budget', () => {
       amount: 1_000,
       description: 'Luz',
       date: '2026-12-31',
-      isRecurring: true,
+      repeatMonths: 1,
     });
     const backup = await exportDatabase();
     backup.data.recurring_expense_rules = backup.data.recurring_expense_rules.map((row) => {
@@ -178,7 +178,7 @@ describe('continuous budget', () => {
       group: 'needs',
       amount: 1_500,
       description: 'Luz',
-      isRecurring: true,
+      repeatMonths: 1,
     });
     await addExpense({
       budgetMonthId: january.id,
@@ -211,7 +211,7 @@ describe('continuous budget', () => {
       amount: 1_000,
       description: 'Luz',
       date: '2026-12-31',
-      isRecurring: true,
+      repeatMonths: 1,
     });
     expect((await month(2027, 1)).allocations[0]?.spent).toBe(0);
     expect((await month(2028, 1)).allocations[0]?.spent).toBe(0);
@@ -232,17 +232,44 @@ describe('continuous budget', () => {
       amount: 1_000,
       description: 'Luz',
       date: '2026-12-31',
-      isRecurring: true,
+      repeatMonths: 1,
     });
     await ensureBudgetYear(2027);
     await deleteExpense({ expenseId: first.id, applyToFuture: false });
     const scope = { ruleId: first.recurringRuleId!, year: 2026, month: 12 };
 
-    expect(await findRecurringOccurrence({ ...scope, onlyMonth: false })).toMatchObject({
+    expect(await findRecurringOccurrence({ ...scope, year: 2027, month: 1 })).toMatchObject({
       date: '2027-01-31',
       recurringRuleId: first.recurringRuleId,
     });
-    expect(await findRecurringOccurrence({ ...scope, onlyMonth: true })).toBeNull();
+    expect(await findRecurringOccurrence(scope)).toBeNull();
+  });
+
+  it('finds the occurrence of a month that a duplicate year repeats', async () => {
+    const december = await month(2026, 12);
+    const first = await addExpense({
+      budgetMonthId: december.id,
+      group: 'needs',
+      amount: 1_000,
+      description: 'Luz',
+      date: '2026-12-31',
+      repeatMonths: 1,
+    });
+    const duplicate = await seedEmptyYear({ monthlyIncome: 0, year: 2026, currency: 'EUR' });
+    const backup = await exportDatabase();
+    const original = backup.data.budget_months.find(
+      (row) => (row as { id: string }).id === december.id,
+    )!;
+    backup.data.budget_months.unshift({
+      ...original,
+      id: '00000000-duplicate-december',
+      budget_year_id: duplicate.id,
+    });
+    await importDatabase(backup);
+
+    expect(
+      await findRecurringOccurrence({ ruleId: first.recurringRuleId!, year: 2026, month: 12 }),
+    ).toMatchObject({ id: first.id });
   });
 
   it('keeps a new series going into a continued year despite an empty legacy duplicate', async () => {
@@ -256,7 +283,7 @@ describe('continuous budget', () => {
       amount: 1_000,
       description: 'Luz',
       date: '2026-12-31',
-      isRecurring: true,
+      repeatMonths: 1,
     });
     expect((await month(2027, 1)).allocations[0]?.spent).toBe(1_000);
   });
@@ -284,7 +311,7 @@ describe('continuous budget', () => {
       amount: 1_000,
       description: 'Luz',
       date: '2026-12-31',
-      isRecurring: true,
+      repeatMonths: 1,
     });
     const later = (await ensureBudgetYear(2028))!;
     const expenses = await getExpensesByYear(later.id);

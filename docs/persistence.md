@@ -20,7 +20,8 @@ Base `triada-web`, versión `DB_VERSION` (hoy 6) en `src/data/database/indexeddb
   cambio de esquema sube `DB_VERSION` y añade su bloque sin borrar datos.
 - Campos opcionales añadidos sin migración (se toleran ausentes al leer):
   `budget_years.continued`, `budget_months.split`, `budget_months.income_change`,
-  `recurring_expense_rules.day`, `recurring_expense_rules.revisions`.
+  `recurring_expense_rules.day`, `recurring_expense_rules.revisions`,
+  `recurring_expense_rules.interval_months`.
 - `one_off_incomes` guarda la entidad en `camelCase`; el resto de stores, filas en
   `snake_case`.
 - `onversionchange` cierra la conexión; un upgrade bloqueado por otra pestaña se
@@ -43,7 +44,7 @@ Base `triada-web`, versión `DB_VERSION` (hoy 6) en `src/data/database/indexeddb
 
 ```ts
 {
-  meta: { format: 'triada-db-export', schemaVersion: 1, exportedAt, appVersion },
+  meta: { format: 'triada-db-export', schemaVersion: 1, exportedAt, appVersion },  // appVersion = __APP_VERSION__ (package.json)
   data: { budget_years, budget_months, budget_allocations, budget_expenses,
           recurring_expense_rules, expense_categories, one_off_incomes? }
 }
@@ -51,7 +52,7 @@ Base `triada-web`, versión `DB_VERSION` (hoy 6) en `src/data/database/indexeddb
 
 - Exportar descarga o comparte un JSON (`useDatabaseBackup`: Web Share API si está
   disponible, si no `<a download>`).
-- Importar valida formato, versión y fechas (`assertValidBudgetDatabaseSnapshot`) y
+- Importar valida formato, versión, fechas e intervalos de repetición (`assertValidBudgetDatabaseSnapshot`) y
   **reemplaza** todos los datos. Tolera copias antiguas: sin `one_off_incomes`,
   repartos como JSON string y categorías con la forma por columnas de la app nativa
   anterior.

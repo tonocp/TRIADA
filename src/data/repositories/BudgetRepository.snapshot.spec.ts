@@ -26,6 +26,24 @@ describe('data/repositories BudgetRepository snapshot', () => {
     expect(() => assertValidBudgetDatabaseSnapshot(snapshot)).not.toThrow();
   });
 
+  it('should only accept whole repeat intervals above one month in recurring rules', () => {
+    const withInterval = (interval_months?: unknown) =>
+      createBudgetDatabaseSnapshot(
+        { ...createValidData(), recurring_expense_rules: [{ id: 'rule', interval_months }] },
+        '0.0.1',
+      );
+
+    expect(() => assertValidBudgetDatabaseSnapshot(withInterval())).not.toThrow();
+    expect(() => assertValidBudgetDatabaseSnapshot(withInterval(12))).not.toThrow();
+    expect(() => assertValidBudgetDatabaseSnapshot(withInterval(7))).not.toThrow();
+    expect(() => assertValidBudgetDatabaseSnapshot(withInterval(240))).not.toThrow();
+    for (const invalid of [0, 1, 2.5, '6']) {
+      expect(() => assertValidBudgetDatabaseSnapshot(withInterval(invalid))).toThrow(
+        'Invalid snapshot: invalid repeat interval',
+      );
+    }
+  });
+
   it('should reject invalid root payload', () => {
     expect(() => assertValidBudgetDatabaseSnapshot(null)).toThrow(
       'Invalid snapshot: root payload must be an object',

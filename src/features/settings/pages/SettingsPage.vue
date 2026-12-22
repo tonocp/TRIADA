@@ -1,9 +1,11 @@
 <template>
   <div class="page-container">
-    <h1 class="settings-title">{{ t('settings.title') }}</h1>
+    <header class="page-header">
+      <h1>{{ t('settings.title') }}</h1>
+    </header>
 
-    <section class="settings-section">
-      <h2 class="settings-heading">{{ t('settings.general') }}</h2>
+    <section class="settings-section page-section">
+      <h2 class="section-heading">{{ t('settings.general') }}</h2>
       <div class="settings-card">
         <div class="form-group">
           <label for="settings-language">{{ t('settings.language') }}</label>
@@ -24,8 +26,8 @@
       </div>
     </section>
 
-    <section class="settings-section">
-      <h2 class="settings-heading">{{ t('settings.budgetSplit') }}</h2>
+    <section class="settings-section page-section">
+      <h2 class="section-heading">{{ t('settings.budgetSplit') }}</h2>
       <div class="settings-card">
         <BudgetSplitEditor v-model="splitDraft" />
         <p v-if="budgetYear" class="help-text">
@@ -42,8 +44,8 @@
       </div>
     </section>
 
-    <section class="settings-section">
-      <h2 class="settings-heading">{{ t('settings.data') }}</h2>
+    <section class="settings-section page-section">
+      <h2 class="section-heading">{{ t('settings.data') }}</h2>
       <div class="settings-card settings-card--rows">
         <p class="settings-backup" :class="{ 'settings-backup--stale': backupStale }">
           <i
@@ -79,8 +81,8 @@
       </div>
     </section>
 
-    <section class="settings-section">
-      <h2 class="settings-heading">{{ t('settings.startOver') }}</h2>
+    <section class="settings-section page-section">
+      <h2 class="section-heading">{{ t('settings.startOver') }}</h2>
       <div class="settings-card settings-card--rows">
         <ActionRow
           id="settings-clear"
@@ -93,7 +95,7 @@
       </div>
     </section>
 
-    <p class="settings-about">{{ t('settings.about') }}</p>
+    <p class="settings-about">{{ t('settings.about', { version: appVersion }) }}</p>
 
     <Dialog
       v-model:visible="showImportConfirm"
@@ -182,6 +184,7 @@ const { t, locale } = useI18n();
 const { lastBackupAt, backupStale } = useBackupReminder();
 const { currency, setCurrency, supportedCurrencies } = useCurrency();
 const { exportBackup, importBackup, clearData } = useDatabaseBackup();
+const appVersion = __APP_VERSION__;
 
 const selectedLocale = ref<SupportedLocale>(getLocale());
 const selectedCurrency = ref<SupportedCurrency>(currency.value);
@@ -354,25 +357,6 @@ async function confirmClear(): Promise<void> {
 </script>
 
 <style scoped>
-.settings-title {
-  font-size: 1.5rem;
-  font-weight: 700;
-  margin-bottom: 1.25rem;
-}
-
-.settings-section {
-  margin-bottom: 1.5rem;
-}
-
-.settings-heading {
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--t-ink-faint);
-  margin: 0 0.25rem 0.5rem;
-}
-
 .form-group {
   margin-bottom: 1.25rem;
 }
@@ -402,7 +386,7 @@ async function confirmClear(): Promise<void> {
 }
 
 .settings-card {
-  padding: 1rem;
+  padding: var(--t-card-pad);
   border: 1.5px solid var(--t-border);
   border-radius: var(--t-r-md);
   background: var(--t-surface);
@@ -454,6 +438,6 @@ async function confirmClear(): Promise<void> {
   text-align: center;
   font-size: 0.8rem;
   color: var(--t-ink-faint);
-  margin-top: 0.5rem;
+  margin-top: 1.25rem;
 }
 </style>

@@ -1,4 +1,9 @@
-import { isBudgetSplit, isValidOneOffIncomeFields, periodOfDate } from '@/domain/entities';
+import {
+  isBudgetSplit,
+  isRepeatInterval,
+  isValidOneOffIncomeFields,
+  periodOfDate,
+} from '@/domain/entities';
 
 export const BUDGET_EXPORT_FORMAT = 'triada-db-export';
 export const BUDGET_EXPORT_SCHEMA_VERSION = 1;
@@ -96,6 +101,12 @@ export function assertValidBudgetDatabaseSnapshot(
   assertArrayRows(data.budget_expenses, 'data.budget_expenses');
   assertArrayRows(data.recurring_expense_rules, 'data.recurring_expense_rules');
   assertArrayRows(data.expense_categories, 'data.expense_categories');
+  for (const row of data.recurring_expense_rules) {
+    const { interval_months } = row as Record<string, unknown>;
+    if (interval_months !== undefined && !isRepeatInterval(interval_months)) {
+      throw new Error('Invalid snapshot: invalid repeat interval');
+    }
+  }
   if (data.one_off_incomes !== undefined) {
     assertArrayRows(data.one_off_incomes, 'data.one_off_incomes');
     const months = new Map(
